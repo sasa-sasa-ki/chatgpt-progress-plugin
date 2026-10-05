@@ -1,0 +1,138 @@
+:root {
+  font-family: var(--font-sans, system-ui, sans-serif);
+  color: var(--color-text-primary, CanvasText);
+  background: var(--color-background-primary, Canvas);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+}
+
+.shell {
+  display: grid;
+  gap: 18px;
+  padding: 18px;
+}
+
+.header,
+.progress-row,
+.section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.eyebrow {
+  margin: 0 0 4px;
+  color: var(--color-text-secondary, GrayText);
+  font-size: 12px;
+}
+
+h1,
+h2,
+p {
+  margin-top: 0;
+}
+
+h1 {
+  margin-bottom: 0;
+  font-size: 20px;
+}
+
+h2 {
+  margin-bottom: 0;
+  font-size: 15px;
+}
+
+.status {
+  border: 1px solid var(--color-border-secondary, GrayText);
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+.summary {
+  display: grid;
+  gap: 10px;
+}
+
+.bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-background-secondary, color-mix(in srgb, CanvasText 10%, Canvas));
+}
+
+.bar-fill {
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--color-text-primary, CanvasText);
+  transition: width 180ms ease;
+}
+
+.next,
+.empty {
+  margin-bottom: 0;
+  color: var(--color-text-secondary, GrayText);
+  font-size: 13px;
+}
+
+.section-title button,
+.source-link {
+  border: 1px solid var(--color-border-secondary, GrayText);
+  border-radius: 8px;
+  background: var(--color-background-secondary, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+
+.section-title button {
+  padding: 5px 9px;
+}
+
+.events {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-secondary, color-mix(in srgb, CanvasText 18%, transparent));
+  border-radius: 10px;
+}
+
+.event-meta {
+  color: var(--color-text-secondary, GrayText);
+  font-size: 11px;
+}
+
+.event p {
+  margin: 5px 0 0;
+  line-height: 1.45;
+}
+
+.source-link {
+  margin-top: 8px;
+  padding: 4px 7px;
+  font-size: 12px;
+}
+
+.source-label {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--color-text-secondary, GrayText);
+  font-size: 12px;
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "chatgpt-progress-plugin",
+  "version": "0.1.0",
+  "description": "Private Progress Plugin for observing publishable ChatGPT work activity across tools.",
+  "author": {
+    "name": "佐々木"
+  },
+  "extensions": {
+    "com.openai": {
+      "apps": "./.app.json",
+      "interface": {
+        "displayName": "Progress Plugin",
+        "shortDescription": "ChatGPTの作業進捗と参照先を表示",
+        "longDescription": "長時間作業の現在工程、進捗率、参照したWebサイト、GitHubやWorkspaceでの操作、判断要約、次工程を独立したProgress Appで確認するためのPrivate Pluginです。内部の非公開推論は記録しません。",
+        "developerName": "佐々木",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Interactive"
+        ],
+        "defaultPrompt": [
+          "この会話の作業進捗をProgress Pluginへ記録しながら進めてください。",
+          "現在のProgress timelineを開いてください。"
+        ]
+      }
+    }
+  }
+}

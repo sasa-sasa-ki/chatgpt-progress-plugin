@@ -1,0 +1,23 @@
+{
+  "name": "chatgpt-progress-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Thin ChatGPT Progress Plugin package plus the Progress MCP App source.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "app"
+  ],
+  "scripts": {
+    "bootstrap": "npm install",
+    "check:plugin": "node scripts/check-plugin.mjs",
+    "bind:app": "node scripts/bind-app.mjs",
+    "typecheck": "npm --workspace @sasanoha/progress-app run typecheck",
+    "build": "npm --workspace @sasanoha/progress-app run build",
+    "test": "npm --workspace @sasanoha/progress-app run test",
+    "check": "npm run check:plugin && npm run typecheck",
+    "verify": "npm run check && npm run test && npm run build"
+  }
+}
