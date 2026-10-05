@@ -55,17 +55,63 @@ Source kinds are `web`, `github`, `workspace`, `file`, and `other`.
 
 ## Storage
 
-The first implementation uses an in-memory `ProgressStore` so the contract and
-UI can be validated without choosing a deployment platform prematurely.
+The domain contract remains behind `ProgressStore`.
 
-The store is an interface. Sites or another hosted runtime can later provide a
-persistent implementation without changing the MCP tool contract.
+- Node/local execution uses `MemoryProgressStore`.
+- Cloudflare production execution restores the store from a named Durable Object
+  and writes the snapshot back after each MCP request.
+- The public MCP contract does not depend on the persistence adapter.
 
-## Hosting gate
+The first production state owner is `ProgressDurableObject`. It keeps the
+Progress timeline independent from the Workspace App runtime and survives Worker
+isolate replacement.
 
-Source implementation and local validation can proceed now. Final deployment,
-App identity binding, Plugin release, and normal-Chat E2E remain gated on a real
-Progress App provisioning surface.
+## Hosting
 
-Sites is the preferred first hosting candidate. A self-hosted deployment remains
-an option only if Sites cannot satisfy the required MCP App behavior.
+The public Progress surface is namespaced below the existing Workspace hostname:
+
+```text
+https://workspace.sasanoha.dev/apps/progress
+https://workspace.sasanoha.dev/apps/progress/mcp
+```
+
+The Progress App still owns a separate repository, Worker service, App identity,
+event contract, and Durable Object state. `workspace-app` acts only as the
+authenticated host/path router.
+
+```text
+ChatGPT
+  -> workspace.sasanoha.dev/apps/progress/mcp
+  -> workspace-app
+  -> Cloudflare service binding PROGRESS_APP
+  -> chatgpt-progress-app Worker
+  -> ProgressDurableObject
+```
+
+The internal Progress Worker has `workers_dev = false` and no public route.
+This keeps the externally visible domain fixed to `workspace.sasanoha.dev`
+without merging Progress backend responsibility into Workspace App.
+
+## Hosting and public route
+
+Progress runs as an independent Cloudflare Worker named
+`chatgpt-progress-app`. The Worker has no public workers.dev route.
+
+The only public surface is owned by Workspace App:
+
+```text
+https://workspace.sasanoha.dev/apps/progress/
+https://workspace.sasanoha.dev/apps/progress/mcp
+https://workspace.sasanoha.dev/apps/progress/health
+```
+
+Workspace App forwards only `/apps/progress/*` to the internal Worker through a
+Cloudflare service binding. Existing `/mcp`, Workspace authentication, and
+workspace-core bindings remain independent.
+
+Progress state is persisted by a Durable Object so separate ChatGPT tool calls
+share the same timeline across Worker isolate restarts.
+
+App identity binding and Plugin release remain gated on registering the deployed
+`/apps/progress/mcp` endpoint in ChatGPT Developer mode and observing the real
+App ID. No App ID is guessed or preallocated.

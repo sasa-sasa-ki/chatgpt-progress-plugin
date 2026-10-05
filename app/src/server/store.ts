@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type {
   ProgressEvent,
   ProgressRun,
@@ -48,12 +47,24 @@ export class MemoryProgressStore implements ProgressStore {
   constructor(
     private readonly maxRuns = 50,
     private readonly maxEventsPerRun = 500,
-  ) {}
+    initialRuns: ProgressRun[] = [],
+  ) {
+    for (const run of initialRuns) {
+      this.#runs.set(run.id, copy(run));
+    }
+    this.#prune();
+  }
+
+  snapshot(): ProgressRun[] {
+    return [...this.#runs.values()]
+      .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+      .map(copy);
+  }
 
   start(input: StartRunInput): ProgressRun {
     const now = new Date().toISOString();
     const run: ProgressRun = {
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       title: input.title,
       status: "running",
       percent: input.percent ?? 0,
@@ -85,7 +96,7 @@ export class MemoryProgressStore implements ProgressStore {
 
     const timestamp = new Date().toISOString();
     const event: ProgressEvent = {
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       runId,
       timestamp,
       kind: input.kind,

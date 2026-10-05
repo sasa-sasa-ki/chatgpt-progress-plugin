@@ -11,10 +11,11 @@ ChatGPTの長時間作業について、会話本文とは独立して「現在�
 - thin Plugin package: source implemented
 - Progress MCP tools: source implemented
 - conversation/thread UI: source implemented
-- in-memory ProgressStore: implemented
+- local MemoryProgressStore + Cloudflare Durable Object persistence: implemented
 - App identity / ASDK binding: not provisioned yet
 - Plugin release: blocked until a real App identity exists
-- deployment: not selected yet; Sites is the first candidate
+- deployment target: internal Cloudflare Worker behind `workspace.sasanoha.dev/apps/progress/*`
+- Worker deploy dry-run: success
 - CI: workspace-ci
 
 ## Structure
@@ -77,7 +78,7 @@ npm run check:plugin -- --release
 1. validate source locally
 2. validate through workspace-ci
 3. commit and push the bootstrap
-4. provision one dedicated Progress App identity
-5. choose persistent storage on the selected host
+4. deploy the internal Progress Worker and Workspace App path router
+5. register `https://workspace.sasanoha.dev/apps/progress/mcp` as the Progress App surface
 6. bind the real App ID and release the thin Plugin
 7. verify Web/GitHub/Workspace events in normal Chat

@@ -18,6 +18,9 @@
     "build": "npm --workspace @sasanoha/progress-app run build",
     "test": "npm --workspace @sasanoha/progress-app run test",
     "check": "npm run check:plugin && npm run typecheck",
-    "verify": "npm run check && npm run test && npm run build"
+    "verify": "npm run check && npm run test && npm run build",
+    "deploy:dry-run": "npm --workspace @sasanoha/progress-app run deploy:dry-run",
+    "deploy": "npm --workspace @sasanoha/progress-app run deploy",
+    "typecheck:cloudflare": "npm --workspace @sasanoha/progress-app run typecheck:cloudflare"
   }
 }

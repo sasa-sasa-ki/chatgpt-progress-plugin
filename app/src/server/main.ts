@@ -1,3 +1,6 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { createMcpExpressApp } from "@modelcontextprotocol/express";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
@@ -7,9 +10,12 @@ import { createProgressServer } from "./server.js";
 import { MemoryProgressStore } from "./store.js";
 
 const store = new MemoryProgressStore();
+const currentFile = fileURLToPath(import.meta.url);
+const uiPath = path.resolve(path.dirname(currentFile), "../../ui/mcp-app.html");
+const uiHtml = await fs.readFile(uiPath, "utf8");
 
 async function startStdio(): Promise<void> {
-  await createProgressServer(store).connect(new StdioServerTransport());
+  await createProgressServer(store, uiHtml).connect(new StdioServerTransport());
 }
 
 async function startHttp(): Promise<void> {
@@ -18,7 +24,7 @@ async function startHttp(): Promise<void> {
   app.use(cors());
 
   app.all("/mcp", async (req: Request, res: Response) => {
-    const server = createProgressServer(store);
+    const server = createProgressServer(store, uiHtml);
     const transport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
     });

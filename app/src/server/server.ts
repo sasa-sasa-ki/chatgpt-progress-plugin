@@ -1,6 +1,3 @@
-import fs from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   registerAppResource,
   registerAppTool,
@@ -22,8 +19,6 @@ import {
 import type { ProgressRun } from "../shared/types.js";
 import { MemoryProgressStore, type ProgressStore } from "./store.js";
 
-const currentFile = fileURLToPath(import.meta.url);
-const uiPath = path.resolve(path.dirname(currentFile), "../../ui/mcp-app.html");
 const uiUri = "ui://progress/timeline-v1";
 
 const readonly = {
@@ -49,6 +44,7 @@ function summarize(run: ProgressRun | null): string {
 
 export function createProgressServer(
   store: ProgressStore = new MemoryProgressStore(),
+  uiHtml = "<!doctype html><title>Progress</title>",
 ): McpServer {
   const server = new McpServer({
     name: "chatgpt-progress",
@@ -183,13 +179,12 @@ export function createProgressServer(
     uiUri,
     { mimeType: RESOURCE_MIME_TYPE },
     async (): Promise<ReadResourceResult> => {
-      const html = await fs.readFile(uiPath, "utf8");
       return {
         contents: [
           {
             uri: uiUri,
             mimeType: RESOURCE_MIME_TYPE,
-            text: html,
+            text: uiHtml,
             _meta: {
               ui: {
                 prefersBorder: true,

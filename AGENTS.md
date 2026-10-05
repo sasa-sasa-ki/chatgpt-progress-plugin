@@ -16,6 +16,7 @@ It binds to a separately provisioned Progress App through `plugin/.app.json`.
 - Record only publishable work events: phase, percentage, source, action, finding,
   decision summary, status, and next step.
 - Keep Workspace App and Progress App identities independent.
+- The only public hostname for Progress is `workspace.sasanoha.dev`; use `/apps/progress/*` for its public namespace.
 - Do not release while `plugin/.app.json` is empty.
 - Do not guess an App ID.
 - Use workspace-ci for CI; do not add GitHub Actions.

@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "chatgpt-progress-app",
+  "main": "app/src/cloudflare/worker.ts",
+  "compatibility_date": "2026-10-05",
+  "workers_dev": false,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "PROGRESS_STATE",
+        "class_name": "ProgressDurableObject"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["ProgressDurableObject"]
+    }
+  ],
+  "rules": [
+    {
+      "type": "Text",
+      "globs": ["**/*.html"],
+      "fallthrough": true
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

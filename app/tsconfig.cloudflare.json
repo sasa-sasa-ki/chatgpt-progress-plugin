@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "types": ["@cloudflare/workers-types"],
+    "target": "ES2022",
+    "lib": ["ES2022", "WebWorker"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": [
+    "src/cloudflare/**/*.ts",
+    "src/server/server.ts",
+    "src/server/store.ts",
+    "src/shared/**/*.ts"
+  ]
+}
