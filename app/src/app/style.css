@@ -103,6 +103,76 @@ h2 {
   color: var(--color-text-danger, var(--color-text-primary, CanvasText));
 }
 
+.next-decision {
+  padding: 13px 15px;
+  border: 1px solid var(--color-border-secondary, color-mix(in srgb, CanvasText 16%, transparent));
+  border-radius: 12px;
+  background: var(--color-background-secondary, color-mix(in srgb, CanvasText 4%, Canvas));
+  transform-origin: top center;
+}
+
+.next-decision.is-active {
+  animation: next-decision-glow 2.4s ease-in-out infinite;
+}
+
+.next-decision.decision-update {
+  animation:
+    decision-update 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    next-decision-glow 2.4s 300ms ease-in-out infinite;
+}
+
+.next-decision-label {
+  margin: 0;
+  color: var(--color-text-tertiary, var(--color-text-secondary, GrayText));
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.next-decision-text {
+  margin: 6px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.apps-summary {
+  display: grid;
+  gap: 7px;
+}
+
+.apps-label {
+  margin: 0;
+  color: var(--color-text-secondary, GrayText);
+  font-size: 11px;
+}
+
+.app-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.app-chip,
+.app-empty,
+.event-app {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  border: 1px solid var(--color-border-secondary, color-mix(in srgb, CanvasText 16%, transparent));
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.app-empty {
+  color: var(--color-text-secondary, GrayText);
+}
+
+.event-app {
+  padding: 2px 6px;
+  color: var(--color-text-secondary, GrayText);
+}
+
 .summary {
   display: grid;
   gap: 10px;
@@ -120,7 +190,7 @@ h2 {
   width: 0;
   border-radius: inherit;
   background: var(--color-text-primary, CanvasText);
-  transition: width 180ms ease;
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .next,
@@ -140,7 +210,20 @@ h2 {
 }
 
 .section-title button {
+  min-width: 56px;
   padding: 5px 9px;
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease;
+}
+
+.section-title button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.section-title button:disabled {
+  cursor: wait;
+  opacity: 0.6;
 }
 
 .events {
@@ -157,7 +240,15 @@ h2 {
   border-radius: 10px;
 }
 
+.event-enter {
+  animation: event-enter 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .event-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
   color: var(--color-text-secondary, GrayText);
   font-size: 11px;
 }
@@ -177,27 +268,46 @@ h2 {
   border-width: 2px;
 }
 
+.event-reasoning {
+  padding: 12px 14px;
+  border-style: dashed;
+}
+
 .event-summary-decision {
   margin: 7px 0 0;
   font-size: 17px;
   line-height: 1.45;
 }
 
-.decision-detail {
+.event-summary-reasoning {
+  margin: 7px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.decision-detail,
+.reasoning-detail {
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid var(--color-border-secondary, color-mix(in srgb, CanvasText 18%, transparent));
 }
 
-.decision-detail summary {
+.decision-detail summary,
+.reasoning-detail summary {
   cursor: pointer;
   color: var(--color-text-secondary, GrayText);
   font-size: 12px;
   user-select: none;
 }
 
-.decision-detail[open] summary {
+.decision-detail[open] summary,
+.reasoning-detail[open] summary {
   margin-bottom: 6px;
+}
+
+.decision-detail[open] .event-detail,
+.reasoning-detail[open] .event-detail {
+  animation: detail-reveal 180ms ease-out;
 }
 
 .event-detail {
@@ -238,29 +348,37 @@ h2 {
   animation: typewriter-caret 700ms steps(1, end) infinite;
 }
 
-.next-decision {
-  margin-top: 14px;
-  padding: 12px 14px;
-  border: 1px solid var(--color-border-secondary, color-mix(in srgb, CanvasText 16%, transparent));
-  border-radius: 10px;
-  background: var(--color-background-secondary, color-mix(in srgb, CanvasText 4%, Canvas));
+@keyframes event-enter {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
-.next-decision.is-active {
-  animation: next-decision-glow 2.4s ease-in-out infinite;
+@keyframes detail-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.next-decision-label {
-  margin: 0;
-  color: var(--color-text-tertiary, var(--color-text-secondary, GrayText));
-  font-size: 11px;
-  letter-spacing: 0.04em;
-}
-
-.next-decision-text {
-  margin: 6px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
+@keyframes decision-update {
+  from {
+    opacity: 0.72;
+    transform: translateY(-4px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 @keyframes typewriter-caret {
@@ -283,10 +401,19 @@ h2 {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .event-enter,
+  .decision-detail[open] .event-detail,
+  .reasoning-detail[open] .event-detail,
+  .next-decision.decision-update,
   .typewriter-active::after,
   .next-decision.is-active,
   .connection.is-reconnecting::before,
   .connection.is-connecting::before {
     animation: none;
+  }
+
+  .bar-fill,
+  .section-title button {
+    transition: none;
   }
 }

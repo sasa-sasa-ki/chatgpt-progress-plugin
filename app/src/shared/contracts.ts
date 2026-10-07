@@ -2,6 +2,7 @@ import { z } from "zod";
 
 const text = z.string().trim().min(1).max(500);
 const detailText = z.string().trim().min(1).max(2000);
+const appName = z.string().trim().min(1).max(120);
 const percent = z.number().int().min(0).max(100);
 
 export const progressStatusSchema = z.enum([
@@ -23,6 +24,7 @@ export const progressEventKindSchema = z.enum([
   "process",
   "action",
   "finding",
+  "reasoning",
   "decision",
   "status",
 ]);
@@ -53,6 +55,7 @@ export const eventInputSchema = z.object({
   percent: percent.optional(),
   next: text.optional(),
   status: progressStatusSchema.optional(),
+  app: appName.optional(),
 });
 
 export const sourceInputSchema = z.object({
@@ -60,6 +63,7 @@ export const sourceInputSchema = z.object({
   kind: progressSourceKindSchema,
   label: text,
   uri: z.string().url().max(2048).optional(),
+  app: appName.optional(),
   summary: text.optional(),
   detail: detailText.optional(),
 });
@@ -76,6 +80,7 @@ export const processInputSchema = z.object({
   signal: z.string().max(128).nullable().optional(),
   stdout: z.string().max(256 * 1024).optional(),
   stderr: z.string().max(256 * 1024).optional(),
+  app: appName.optional(),
   summary: text.optional(),
   detail: detailText.optional(),
 });

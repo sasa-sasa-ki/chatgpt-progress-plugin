@@ -10,6 +10,7 @@ export type ProgressEventKind =
   | "process"
   | "action"
   | "finding"
+  | "reasoning"
   | "decision"
   | "status";
 
@@ -56,6 +57,7 @@ export type ProgressEvent = {
   percent?: number;
   next?: string;
   status?: ProgressStatus;
+  app?: string;
   source?: ProgressSource;
   process?: ProgressProcess;
 };

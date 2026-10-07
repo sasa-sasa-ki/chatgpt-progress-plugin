@@ -23,6 +23,7 @@ export type AppendEventInput = {
   percent?: number;
   next?: string;
   status?: ProgressStatus;
+  app?: string;
   source?: ProgressSource;
   process?: ProgressProcess;
 };
@@ -112,6 +113,7 @@ export class MemoryProgressStore implements ProgressStore {
       percent: input.percent,
       next: input.next,
       status: input.status,
+      app: input.app,
       source: input.source,
       process: input.process,
     };

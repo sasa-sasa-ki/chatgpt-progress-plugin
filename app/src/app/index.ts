@@ -10,7 +10,7 @@ import type { ProgressEvent, ProgressRun } from "../shared/types.js";
 import "./style.css";
 
 const app = new App(
-  { name: "Progress", version: "0.2.2" },
+  { name: "Progress", version: "0.2.6" },
   { availableDisplayModes: ["inline", "pip"] },
 );
 
@@ -22,6 +22,7 @@ const phaseEl = document.getElementById("phase")!;
 const fillEl = document.getElementById("bar-fill") as HTMLElement;
 const nextEl = document.getElementById("next")!;
 const eventsEl = document.getElementById("events")!;
+const appsEl = document.getElementById("apps")!;
 const nextDecisionEl = document.getElementById("next-decision")!;
 const nextDecisionTextEl = document.getElementById("next-decision-text")!;
 const emptyEl = document.getElementById("empty")!;
@@ -33,6 +34,9 @@ let renderedRunId: string | undefined;
 let knownEventIds = new Set<string>();
 let consecutiveHeartbeatFailures = 0;
 let lastHeartbeatSuccess: Date | undefined;
+let lastNextDecisionText: string | undefined;
+let refreshSequence = 0;
+let lastAppliedRefreshSequence = 0;
 
 function extractRun(result: CallToolResult): ProgressRun | null {
   const data = result.structuredContent as { run?: ProgressRun | null } | undefined;
@@ -53,6 +57,36 @@ function heartbeatTime(value: Date): string {
     minute: "2-digit",
     second: "2-digit",
   }).format(value);
+}
+
+function kindLabel(kind: ProgressEvent["kind"]): string {
+  switch (kind) {
+    case "phase": return "工程";
+    case "source": return "参照";
+    case "process": return "処理";
+    case "action": return "操作";
+    case "finding": return "発見";
+    case "reasoning": return "思考要約";
+    case "decision": return "決定";
+    case "status": return "状態";
+  }
+}
+
+function inferredApp(event: ProgressEvent): string | undefined {
+  if (event.app) return event.app;
+
+  if (event.source) {
+    switch (event.source.kind) {
+      case "web": return "Web";
+      case "github": return "GitHub";
+      case "workspace": return "Workspace App";
+      case "file": return "Files";
+      case "other": return "外部アプリ";
+    }
+  }
+
+  if (event.process) return "Workspace / Toolkit";
+  return undefined;
 }
 
 function updateConnectionIndicator(): void {
@@ -104,6 +138,12 @@ function typewrite(element: HTMLElement, text: string): void {
   }
 
   const characters = Array.from(text);
+  if (characters.length === 0) {
+    element.textContent = "";
+    return;
+  }
+
+  const delay = Math.max(10, Math.min(24, Math.round(650 / characters.length)));
   let index = 0;
   element.textContent = "";
   element.classList.add("typewriter-active");
@@ -113,13 +153,50 @@ function typewrite(element: HTMLElement, text: string): void {
     index += 1;
     element.textContent = characters.slice(0, index).join("");
     if (index < characters.length) {
-      window.setTimeout(step, 16);
+      window.setTimeout(step, delay);
       return;
     }
     element.classList.remove("typewriter-active");
   };
 
-  window.setTimeout(step, 20);
+  window.setTimeout(step, 24);
+}
+
+function animateDecisionSurface(): void {
+  nextDecisionEl.classList.remove("decision-update");
+  window.requestAnimationFrame(() => {
+    nextDecisionEl.classList.add("decision-update");
+  });
+}
+
+function renderApps(run: ProgressRun): void {
+  const names: string[] = [];
+  const seen = new Set<string>();
+
+  for (const event of [...run.events].reverse()) {
+    const name = inferredApp(event);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    names.push(name);
+    if (names.length >= 6) break;
+  }
+
+  if (names.length === 0) {
+    const empty = document.createElement("span");
+    empty.className = "app-empty";
+    empty.textContent = "未記録";
+    appsEl.replaceChildren(empty);
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+  for (const name of names) {
+    const chip = document.createElement("span");
+    chip.className = "app-chip";
+    chip.textContent = name;
+    fragment.append(chip);
+  }
+  appsEl.replaceChildren(fragment);
 }
 
 function render(run: ProgressRun | null): void {
@@ -131,19 +208,22 @@ function render(run: ProgressRun | null): void {
     fillEl.style.width = "0%";
     nextEl.textContent = "Progress run が開始されるとここに表示されます。";
     nextDecisionTextEl.textContent = "次の判断を待っています。";
-    nextDecisionEl.classList.remove("is-active");
+    nextDecisionEl.classList.remove("is-active", "decision-update");
+    appsEl.textContent = "未記録";
     eventsEl.replaceChildren();
     emptyEl.hidden = false;
     activeRunId = undefined;
     renderedRunId = undefined;
     knownEventIds.clear();
+    lastNextDecisionText = undefined;
     return;
   }
 
   const firstRenderForRun = renderedRunId !== run.id;
   if (firstRenderForRun) {
     renderedRunId = run.id;
-    knownEventIds = new Set(run.events.map((event) => event.id));
+    knownEventIds.clear();
+    lastNextDecisionText = undefined;
   }
 
   activeRunId = run.id;
@@ -154,27 +234,66 @@ function render(run: ProgressRun | null): void {
   phaseEl.textContent = run.phase;
   fillEl.style.width = `${run.percent}%`;
   nextEl.textContent = run.next ? `次: ${run.next}` : "次工程は未設定です。";
+  renderApps(run);
+
+  const nextDecisionText = run.status === "running"
+    ? run.next ?? "次の判断を待っています。"
+    : "この作業は完了しました。";
+
   if (run.status === "running") {
-    nextDecisionTextEl.textContent = run.next ?? "次の判断を待っています。";
     nextDecisionEl.classList.add("is-active");
   } else {
-    nextDecisionTextEl.textContent = "この作業は完了しました。";
     nextDecisionEl.classList.remove("is-active");
   }
 
+  if (nextDecisionText !== lastNextDecisionText) {
+    typewrite(nextDecisionTextEl, nextDecisionText);
+    animateDecisionSurface();
+    lastNextDecisionText = nextDecisionText;
+  } else {
+    nextDecisionTextEl.textContent = nextDecisionText;
+  }
+
+  const latestEventId = run.events.at(-1)?.id;
   const fragment = document.createDocumentFragment();
+
   for (const event of [...run.events].reverse()) {
+    const isDecision = event.kind === "decision";
+    const isReasoning = event.kind === "reasoning";
+    const isNewEvent = !knownEventIds.has(event.id);
+    const shouldAnimate = isNewEvent && (!firstRenderForRun || event.id === latestEventId);
+
     const item = document.createElement("li");
-    item.className = event.kind === "decision" ? "event event-decision" : "event";
+    item.className = [
+      "event",
+      isDecision ? "event-decision" : "",
+      isReasoning ? "event-reasoning" : "",
+      shouldAnimate ? "event-enter" : "",
+    ].filter(Boolean).join(" ");
 
     const meta = document.createElement("div");
     meta.className = "event-meta";
-    meta.textContent = `${time(event)} · ${event.kind}`;
 
-    const summary = document.createElement(event.kind === "decision" ? "h3" : "p");
-    summary.className = event.kind === "decision" ? "event-summary event-summary-decision" : "event-summary";
-    const shouldTypewrite = !firstRenderForRun && !knownEventIds.has(event.id);
-    if (shouldTypewrite) {
+    const metaText = document.createElement("span");
+    metaText.textContent = `${time(event)} · ${kindLabel(event.kind)}`;
+    meta.append(metaText);
+
+    const appName = inferredApp(event);
+    if (appName) {
+      const appBadge = document.createElement("span");
+      appBadge.className = "event-app";
+      appBadge.textContent = appName;
+      meta.append(appBadge);
+    }
+
+    const summary = document.createElement(isDecision || isReasoning ? "h3" : "p");
+    summary.className = [
+      "event-summary",
+      isDecision ? "event-summary-decision" : "",
+      isReasoning ? "event-summary-reasoning" : "",
+    ].filter(Boolean).join(" ");
+
+    if (shouldAnimate) {
       typewrite(summary, event.summary);
     } else {
       summary.textContent = event.summary;
@@ -183,12 +302,12 @@ function render(run: ProgressRun | null): void {
     item.append(meta, summary);
 
     if (event.detail) {
-      if (event.kind === "decision") {
+      if (isDecision || isReasoning) {
         const disclosure = document.createElement("details");
-        disclosure.className = "decision-detail";
+        disclosure.className = isDecision ? "decision-detail" : "reasoning-detail";
 
         const disclosureSummary = document.createElement("summary");
-        disclosureSummary.textContent = "判断理由を表示";
+        disclosureSummary.textContent = isDecision ? "判断理由を表示" : "思考要約の詳細を表示";
 
         const detail = document.createElement("p");
         detail.className = "event-detail";
@@ -240,19 +359,38 @@ function render(run: ProgressRun | null): void {
 
     fragment.append(item);
   }
+
   for (const event of run.events) knownEventIds.add(event.id);
   eventsEl.replaceChildren(fragment);
 }
 
-async function refresh(): Promise<void> {
+type RefreshOptions = {
+  latest?: boolean;
+  manual?: boolean;
+};
+
+async function refresh(options: RefreshOptions = {}): Promise<void> {
+  const sequence = ++refreshSequence;
+  const manual = options.manual ?? false;
+
+  if (manual) {
+    refreshEl.disabled = true;
+    refreshEl.setAttribute("aria-busy", "true");
+    refreshEl.textContent = "更新中…";
+  }
+
   try {
     const result = await app.callServerTool({
       name: "progress.current",
-      arguments: activeRunId ? { runId: activeRunId } : {},
+      arguments: options.latest || !activeRunId ? {} : { runId: activeRunId },
     });
     const run = extractRun(result);
     const recoveredFailures = markHeartbeatSuccess();
-    render(run);
+
+    if (sequence >= lastAppliedRefreshSequence) {
+      lastAppliedRefreshSequence = sequence;
+      render(run);
+    }
 
     if (recoveredFailures > 0 && run?.status === "running") {
       void app.callServerTool({
@@ -266,6 +404,7 @@ async function refresh(): Promise<void> {
           percent: run.percent,
           next: run.next,
           status: run.status,
+          app: "Progress Plugin",
         },
       }).catch((error) => console.warn("Failed to record Progress recovery event.", error));
     }
@@ -273,6 +412,12 @@ async function refresh(): Promise<void> {
     markHeartbeatFailure();
     if (consecutiveHeartbeatFailures === 1 || consecutiveHeartbeatFailures === 3) {
       console.warn("Progress heartbeat failed.", error);
+    }
+  } finally {
+    if (manual) {
+      refreshEl.disabled = false;
+      refreshEl.removeAttribute("aria-busy");
+      refreshEl.textContent = "更新";
     }
   }
 }
@@ -308,7 +453,7 @@ app.onteardown = async () => {
 };
 
 refreshEl.addEventListener("click", () => {
-  void refresh();
+  void refresh({ latest: true, manual: true });
 });
 
 window.addEventListener("offline", () => {
@@ -321,7 +466,7 @@ window.addEventListener("online", () => {
     consecutiveHeartbeatFailures = 1;
     updateConnectionIndicator();
   }
-  void refresh();
+  void refresh({ latest: true });
 });
 
 async function start(): Promise<void> {
@@ -330,7 +475,7 @@ async function start(): Promise<void> {
   const context = app.getHostContext();
   if (context) applyHostContext(context);
   await requestPreferredDisplayMode(context);
-  await refresh();
+  await refresh({ latest: true });
   pollHandle = window.setInterval(() => {
     void refresh();
   }, 2000);

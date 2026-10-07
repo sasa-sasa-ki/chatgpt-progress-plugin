@@ -1,6 +1,6 @@
 {
   "name": "chatgpt-progress-plugin",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "description": "Thin ChatGPT Progress Plugin package plus the Progress MCP App source.",
   "type": "module",

@@ -66,6 +66,26 @@ test("process event preserves Workspace execution correlation", () => {
   assert.equal(event?.process?.exitCode, 0);
 });
 
+test("reasoning event preserves app attribution and detail", () => {
+  const store = new MemoryProgressStore();
+  const run = store.start({ title: "Reasoning visibility" });
+
+  const updated = store.append(run.id, {
+    kind: "reasoning",
+    summary: "更新方法を比較しています。",
+    detail: "現在run追跡と最新run取得を分離する方針を比較しました。",
+    app: "Workspace App",
+  });
+
+  const event = updated.events.at(-1);
+  assert.equal(event?.kind, "reasoning");
+  assert.equal(event?.app, "Workspace App");
+  assert.equal(
+    event?.detail,
+    "現在run追跡と最新run取得を分離する方針を比較しました。",
+  );
+});
+
 test("terminal run rejects ordinary append", () => {
   const store = new MemoryProgressStore();
   const run = store.start({ title: "done" });

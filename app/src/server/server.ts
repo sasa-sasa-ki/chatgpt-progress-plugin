@@ -50,7 +50,7 @@ export function createProgressServer(
   const server = new McpServer({
     name: "chatgpt-progress",
     title: "Progress",
-    version: "0.2.0",
+    version: "0.2.6",
   });
 
   const appMeta = {
@@ -92,7 +92,7 @@ export function createProgressServer(
     {
       title: "Record progress event",
       description:
-        "Record a publishable phase, action, finding, decision, or status event. Keep summary short and natural for direct display; use detail for concise technical context.",
+        "Record a publishable phase, action, finding, reasoning summary, decision, or status event. Keep summary natural for direct display; use detail for explainable context and app for the application used.",
       inputSchema: eventInputSchema,
     },
     async ({ runId, ...input }) => {
@@ -109,11 +109,12 @@ export function createProgressServer(
         "Record a Web, GitHub, Workspace, file, or other source that materially informed the work.",
       inputSchema: sourceInputSchema,
     },
-    async ({ runId, kind, label, uri, summary, detail }) => {
+    async ({ runId, kind, label, uri, app, summary, detail }) => {
       const run = store.append(runId, {
         kind: "source",
         summary: summary ?? `${label} を参照しました。`,
         detail,
+        app,
         source: { kind, label, uri },
       });
       return toolResult({ run }, summarize(run));
@@ -140,6 +141,7 @@ export function createProgressServer(
       signal,
       stdout,
       stderr,
+      app,
       summary,
       detail,
     }) => {
@@ -148,6 +150,7 @@ export function createProgressServer(
         summary:
           summary ?? `${command} の状態を ${status} として記録しました。`,
         detail,
+        app,
         process: {
           requestId,
           taskId,

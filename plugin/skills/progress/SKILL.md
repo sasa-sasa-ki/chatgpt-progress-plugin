@@ -32,6 +32,7 @@ ProgressのJSONは、機械可読な状態とユーザー向けの短い発話�
 - `summary`: Timelineへそのまま表示できる短い自然文。原則1〜2文で、日本語の普通の途中報告として書く。
 - `detail`: 必要な場合だけ付ける簡潔な技術補足。ファイル、対象、検証結果などを入れ、長いログは入れない。
 - `source` / `process`: URL、requestId、command、statusなど機械的に再利用する構造化情報を保持する。
+- `app`: そのeventで実際に利用したアプリ、Plugin、connector、または主要tool surfaceの表示名を入れる。例: `Workspace App`, `GitHub`, `Web`, `Development Toolkit Plugin`。分かる場合は省略しない。
 - `phase` / `percent` / `next`: 現在位置と次工程を安定して表す。
 
 `summary`へ内部推論を展開しない。ユーザーに通常の途中報告として説明できる内容だけを書く。
@@ -99,7 +100,7 @@ Use `progress.process` for process lifecycle snapshots and `progress.event` for 
 
 Progress should also expose the explainable parts of decision-making so the user can understand why the work is moving in a particular direction. This is a user-facing reasoning summary, not private chain-of-thought.
 
-Record compact `decision`, `finding`, or `status` events when useful for any of the following:
+Record compact `reasoning`, `decision`, `finding`, or `status` events when useful for any of the following:
 
 - the current interpretation of the problem or constraint
 - hypotheses being tested and what evidence would confirm or reject them
@@ -110,6 +111,8 @@ Record compact `decision`, `finding`, or `status` events when useful for any of 
 - a newly discovered constraint and how it changes the plan
 - evidence that changes an earlier assumption
 - the concise rationale behind a decision before carrying it out
+
+`reasoning` はユーザー向けに公開可能な「思考要約」として使う。単なる結論だけでなく、確認している前提、比較中の選択肢、観測した根拠、何が次の判断を左右するかまで `detail` に具体的に書く。`decision` は選択結果と、その選択を採った主要理由・却下した代替案・制約・期待効果を `detail` に十分詳しく書く。
 
 Prefer concrete, externally explainable language such as `AとBを比較し、既存構成への変更が小さいためAを採用する` or `この失敗は実装エラーではなくrunner待機と判断したため、次はstatusを再確認する`. Do not emit hidden chain-of-thought, token-by-token deliberation, private scratch work, or speculative internal monologue. The goal is to make the work understandable and auditable without exposing private reasoning.
 
