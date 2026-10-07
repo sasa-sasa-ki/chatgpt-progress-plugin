@@ -35,7 +35,8 @@ thin Progress Plugin
 - `plugin/` is the package intended for Plugin Creator.
 - `app/` is the separately hosted MCP App source.
 - `plugin/mcp.json` and `plugin/.mcp.json` are forbidden.
-- `plugin/.app.json` stays empty until a real Progress App identity is observed.
+- `plugin/.app.json` may reference the verified shared ASDK App used by the private Plugin factory.
+- Progress-specific MCP implementation remains outside the Plugin package at `workspace.sasanoha.dev/apps/progress/mcp`.
 
 ## Event model
 
@@ -46,12 +47,36 @@ Event kinds are intentionally semantic rather than low-level telemetry:
 
 - `phase`
 - `source`
+- `process`
 - `action`
 - `finding`
 - `decision`
 - `status`
 
 Source kinds are `web`, `github`, `workspace`, `file`, and `other`.
+
+Each event combines structured state with concise user-facing language:
+
+- `summary` is a short natural sentence suitable for direct Timeline display.
+- `detail` is optional concise technical context.
+- `source` and `process` keep reusable machine-readable fields.
+- `phase`, `percent`, and `next` keep the run position stable.
+
+This preserves the conversational progress style without storing private chain-of-thought.
+
+## Workspace process integration
+
+Workspace App / Development Toolkit process execution and Progress use one correlation model instead of parallel state machines.
+
+```text
+process.exec / workspace_node_execute / workspace_powershell_execute
+  -> requestId (+ durable taskId when present)
+  -> process.list / process.status / process.cancel
+  -> progress.process
+  -> ProgressDurableObject timeline
+```
+
+`progress.process` stores the publishable process snapshot: requestId, optional taskId/PID, executable, exact argument array, process status, exit code/signal, stdout, and stderr. The Progress App does not execute the child process itself; workspace-core remains the execution authority and Progress remains the durable observability surface.
 
 ## Storage
 
@@ -112,6 +137,14 @@ workspace-core bindings remain independent.
 Progress state is persisted by a Durable Object so separate ChatGPT tool calls
 share the same timeline across Worker isolate restarts.
 
-App identity binding and Plugin release remain gated on registering the deployed
-`/apps/progress/mcp` endpoint in ChatGPT Developer mode and observing the real
-App ID. No App ID is guessed or preallocated.
+Progress uses the verified shared ASDK dependency when the Development Toolkit
+gateway can reach the Progress backend. A separate Progress App identity is not required
+for ordinary private Plugin creation. The release gate is instead:
+
+1. deployed `/apps/progress/mcp` backend,
+2. Development Toolkit gateway/registry reachability,
+3. verified shared ASDK binding,
+4. package validation and USER/PRIVATE Plugin release readback,
+5. fresh normal-Chat E2E.
+
+No App ID is guessed or preallocated.

@@ -7,6 +7,7 @@ export type ProgressStatus =
 export type ProgressEventKind =
   | "phase"
   | "source"
+  | "process"
   | "action"
   | "finding"
   | "decision"
@@ -25,17 +26,38 @@ export type ProgressSource = {
   uri?: string;
 };
 
+export type ProgressProcessStatus =
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export type ProgressProcess = {
+  requestId: string;
+  taskId?: string;
+  pid?: number | null;
+  command: string;
+  args: string[];
+  status: ProgressProcessStatus;
+  exitCode?: number | null;
+  signal?: string | null;
+  stdout?: string;
+  stderr?: string;
+};
+
 export type ProgressEvent = {
   id: string;
   runId: string;
   timestamp: string;
   kind: ProgressEventKind;
   summary: string;
+  detail?: string;
   phase?: string;
   percent?: number;
   next?: string;
   status?: ProgressStatus;
   source?: ProgressSource;
+  process?: ProgressProcess;
 };
 
 export type ProgressRun = {

@@ -1,5 +1,6 @@
 import type {
   ProgressEvent,
+  ProgressProcess,
   ProgressRun,
   ProgressSource,
   ProgressStatus,
@@ -10,17 +11,20 @@ export type StartRunInput = {
   phase?: string;
   percent?: number;
   summary?: string;
+  detail?: string;
   next?: string;
 };
 
 export type AppendEventInput = {
   kind: ProgressEvent["kind"];
   summary: string;
+  detail?: string;
   phase?: string;
   percent?: number;
   next?: string;
   status?: ProgressStatus;
   source?: ProgressSource;
+  process?: ProgressProcess;
 };
 
 export interface ProgressStore {
@@ -32,6 +36,7 @@ export interface ProgressStore {
     input: {
       status: Exclude<ProgressStatus, "running">;
       summary?: string;
+      detail?: string;
       percent?: number;
       next?: string;
     },
@@ -80,7 +85,8 @@ export class MemoryProgressStore implements ProgressStore {
 
     return this.append(run.id, {
       kind: "phase",
-      summary: input.summary ?? `${run.phase}を開始`,
+      summary: input.summary ?? `${run.phase}を開始しました。`,
+      detail: input.detail,
       phase: run.phase,
       percent: run.percent,
       next: run.next,
@@ -101,11 +107,13 @@ export class MemoryProgressStore implements ProgressStore {
       timestamp,
       kind: input.kind,
       summary: input.summary,
+      detail: input.detail,
       phase: input.phase,
       percent: input.percent,
       next: input.next,
       status: input.status,
       source: input.source,
+      process: input.process,
     };
 
     run.events.push(event);
@@ -138,6 +146,7 @@ export class MemoryProgressStore implements ProgressStore {
     input: {
       status: Exclude<ProgressStatus, "running">;
       summary?: string;
+      detail?: string;
       percent?: number;
       next?: string;
     },
@@ -149,7 +158,10 @@ export class MemoryProgressStore implements ProgressStore {
       kind: "status",
       summary:
         input.summary ??
-        (input.status === "completed" ? "作業完了" : `作業${input.status}`),
+        (input.status === "completed"
+          ? "作業が完了しました。"
+          : `作業状態を ${input.status} に更新しました。`),
+      detail: input.detail,
       percent:
         input.percent ??
         (input.status === "completed" ? 100 : existing.percent),

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "chatgpt-progress-plugin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Private Progress Plugin for observing publishable ChatGPT work activity across tools.",
   "author": {
     "name": "佐々木"

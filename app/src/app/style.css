@@ -124,6 +124,11 @@ h2 {
   line-height: 1.45;
 }
 
+.event-detail {
+  color: var(--color-text-secondary, GrayText);
+  font-size: 12px;
+}
+
 .source-link {
   margin-top: 8px;
   padding: 4px 7px;
@@ -135,4 +140,17 @@ h2 {
   margin-top: 8px;
   color: var(--color-text-secondary, GrayText);
   font-size: 12px;
+}
+
+.process-detail {
+  overflow: auto;
+  max-height: 280px;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-background-secondary, color-mix(in srgb, CanvasText 6%, Canvas));
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

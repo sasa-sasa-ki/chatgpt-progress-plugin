@@ -9,7 +9,7 @@ import type { CallToolResult } from "@modelcontextprotocol/client";
 import type { ProgressEvent, ProgressRun } from "../shared/types.js";
 import "./style.css";
 
-const app = new App({ name: "Progress", version: "0.1.0" });
+const app = new App({ name: "Progress", version: "0.2.0" });
 
 const titleEl = document.getElementById("title")!;
 const statusEl = document.getElementById("status")!;
@@ -74,6 +74,13 @@ function render(run: ProgressRun | null): void {
 
     item.append(meta, summary);
 
+    if (event.detail) {
+      const detail = document.createElement("p");
+      detail.className = "event-detail";
+      detail.textContent = event.detail;
+      item.append(detail);
+    }
+
     if (event.source?.uri) {
       const source = document.createElement("button");
       source.type = "button";
@@ -88,6 +95,24 @@ function render(run: ProgressRun | null): void {
       source.className = "source-label";
       source.textContent = event.source.label;
       item.append(source);
+    }
+
+    if (event.process) {
+      const process = document.createElement("pre");
+      process.className = "process-detail";
+      const parts = [
+        `requestId: ${event.process.requestId}`,
+        event.process.taskId ? `taskId: ${event.process.taskId}` : undefined,
+        event.process.pid !== undefined ? `pid: ${event.process.pid ?? "n/a"}` : undefined,
+        `status: ${event.process.status}`,
+        `command: ${event.process.command}${event.process.args.length > 0 ? ` ${event.process.args.join(" ")}` : ""}`,
+        event.process.exitCode !== undefined ? `exitCode: ${event.process.exitCode ?? "n/a"}` : undefined,
+        event.process.signal !== undefined ? `signal: ${event.process.signal ?? "n/a"}` : undefined,
+        event.process.stdout ? `stdout:\n${event.process.stdout}` : undefined,
+        event.process.stderr ? `stderr:\n${event.process.stderr}` : undefined,
+      ].filter((value): value is string => Boolean(value));
+      process.textContent = parts.join("\n");
+      item.append(process);
     }
 
     fragment.append(item);

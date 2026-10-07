@@ -1,3 +1,8 @@
 {
-  "apps": {}
+  "apps": {
+    "progress": {
+      "id": "asdk_app_sites_32b9c889c580819198e71fd41f396d80",
+      "required": true
+    }
+  }
 }

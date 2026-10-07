@@ -6,24 +6,25 @@ ChatGPTの長時間作業について、会話本文とは独立して「現在�
 
 ## Current status
 
-2026-10-05 bootstrap:
+2026-10-07 implementation state:
 
-- thin Plugin package: source implemented
-- Progress MCP tools: source implemented
-- conversation/thread UI: source implemented
+- thin Plugin package: implemented
+- Progress MCP tools: implemented, including `progress.process`
+- event model: structured JSON + short user-facing `summary` + optional technical `detail`
+- conversation/thread UI: implemented
 - local MemoryProgressStore + Cloudflare Durable Object persistence: implemented
-- App identity / ASDK binding: not provisioned yet
-- Plugin release: blocked until a real App identity exists
-- deployment target: internal Cloudflare Worker behind `workspace.sasanoha.dev/apps/progress/*`
-- Worker deploy dry-run: success
-- CI: workspace-ci
+- shared ASDK binding: configured with the verified Development Toolkit shared App
+- Progress backend target: `workspace.sasanoha.dev/apps/progress/mcp`
+- Workspace App path router + `PROGRESS_APP` service binding: implemented in source
+- Development Toolkit shared-ASDK gateway: implemented in the concurrent Workspace App source; deployment/E2E remains a release gate
+- CI authority: workspace-ci, run once after implementation is complete
 
 ## Structure
 
 ```text
 plugin/                 thin Plugin package
   plugin.json
-  .app.json             empty until real App ID exists
+  .app.json             verified shared ASDK dependency
   .codex-plugin/
   skills/progress/
 
@@ -45,13 +46,16 @@ The Plugin package does not contain `mcp.json` or `.mcp.json`.
 - `progress.start`
 - `progress.event`
 - `progress.source`
+- `progress.process`
 - `progress.current`
 - `progress.finish`
 - `progress.open`
 - `progress.list` (App-only helper)
 
-The tools accept only publishable summaries. Private internal reasoning is outside
-the project's scope.
+The tools accept only publishable information. `summary` is written as a short
+natural sentence for direct display, while `detail`, `source`, and `process` keep
+concise technical or structured context. Private internal reasoning is outside the
+project's scope.
 
 ## Local verification
 
@@ -60,25 +64,23 @@ npm run bootstrap
 npm run verify
 ```
 
-A release check deliberately fails while the App binding is empty:
+The Plugin is bound to the verified shared ASDK dependency used by the
+Development Toolkit Plugin factory. Release validation is therefore expected to pass
+once the package and gateway contract are valid:
 
 ```powershell
 npm run check:plugin -- --release
 ```
 
-Once a verified Progress App ID exists:
-
-```powershell
-npm run bind:app -- asdk_app_xxxxx
-npm run check:plugin -- --release
-```
+A separate Progress-specific ASDK identity is not required for the ordinary private
+Plugin workflow.
 
 ## Next gate
 
-1. validate source locally
-2. validate through workspace-ci
-3. commit and push the bootstrap
-4. deploy the internal Progress Worker and Workspace App path router
-5. register `https://workspace.sasanoha.dev/apps/progress/mcp` as the Progress App surface
-6. bind the real App ID and release the thin Plugin
-7. verify Web/GitHub/Workspace events in normal Chat
+1. validate the merged Progress source locally
+2. deploy/update the internal Progress Worker
+3. allow the concurrent Workspace App 0.7.x work to settle, then verify its Development Toolkit gateway reaches `progress`
+4. run one explicit workspace-ci validation against the completed Progress head
+5. commit and push the Progress implementation
+6. create/update the USER / PRIVATE Plugin through Plugin Creator
+7. verify Web/GitHub/Workspace/process events and Timeline behavior in a fresh normal Chat

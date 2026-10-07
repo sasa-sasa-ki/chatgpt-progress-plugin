@@ -13,6 +13,7 @@ import {
   currentInputSchema,
   eventInputSchema,
   finishInputSchema,
+  processInputSchema,
   sourceInputSchema,
   startInputSchema,
 } from "../shared/contracts.js";
@@ -49,7 +50,7 @@ export function createProgressServer(
   const server = new McpServer({
     name: "chatgpt-progress",
     title: "Progress",
-    version: "0.1.0",
+    version: "0.2.0",
   });
 
   const appMeta = {
@@ -77,7 +78,7 @@ export function createProgressServer(
     "progress.start",
     {
       title: "Start progress run",
-      description: "Start a publishable work-progress run and return its runId.",
+      description: "Start a publishable work-progress run. summary is a short user-facing sentence; detail may contain concise technical context.",
       inputSchema: startInputSchema,
     },
     async (input) => {
@@ -91,7 +92,7 @@ export function createProgressServer(
     {
       title: "Record progress event",
       description:
-        "Record a publishable phase, action, finding, decision summary, or status event.",
+        "Record a publishable phase, action, finding, decision, or status event. Keep summary short and natural for direct display; use detail for concise technical context.",
       inputSchema: eventInputSchema,
     },
     async ({ runId, ...input }) => {
@@ -108,11 +109,57 @@ export function createProgressServer(
         "Record a Web, GitHub, Workspace, file, or other source that materially informed the work.",
       inputSchema: sourceInputSchema,
     },
-    async ({ runId, kind, label, uri, summary }) => {
+    async ({ runId, kind, label, uri, summary, detail }) => {
       const run = store.append(runId, {
         kind: "source",
-        summary: summary ?? `${label} を参照`,
+        summary: summary ?? `${label} を参照しました。`,
+        detail,
         source: { kind, label, uri },
+      });
+      return toolResult({ run }, summarize(run));
+    },
+  );
+
+  server.registerTool(
+    "progress.process",
+    {
+      title: "Record process state",
+      description:
+        "Record a Workspace/Development Toolkit process snapshot linked by requestId/taskId.",
+      inputSchema: processInputSchema,
+    },
+    async ({
+      runId,
+      requestId,
+      taskId,
+      pid,
+      command,
+      args,
+      status,
+      exitCode,
+      signal,
+      stdout,
+      stderr,
+      summary,
+      detail,
+    }) => {
+      const run = store.append(runId, {
+        kind: "process",
+        summary:
+          summary ?? `${command} の状態を ${status} として記録しました。`,
+        detail,
+        process: {
+          requestId,
+          taskId,
+          pid,
+          command,
+          args,
+          status,
+          exitCode,
+          signal,
+          stdout,
+          stderr,
+        },
       });
       return toolResult({ run }, summarize(run));
     },
@@ -139,10 +186,11 @@ export function createProgressServer(
       description: "Mark a progress run completed, failed, or cancelled.",
       inputSchema: finishInputSchema,
     },
-    async ({ runId, status, summary, percent, next }) => {
+    async ({ runId, status, summary, detail, percent, next }) => {
       const run = store.finish(runId, {
         status,
         summary,
+        detail,
         percent,
         next,
       });
