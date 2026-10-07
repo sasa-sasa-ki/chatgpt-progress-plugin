@@ -52,14 +52,37 @@ Progress Pluginは検証済みshared ASDKを利用できる。Progress固有back
 1. Call `progress.start` before the first substantive tool call of a multi-step run.
 2. Immediately call `progress.open` with the returned `runId` before substantive work begins. This is required whenever Progress is being used; do not wait for the user to ask for the Timeline.
 3. When resuming an existing run, call `progress.current` and then `progress.open` before continuing substantive work.
-4. Call `progress.event` at meaningful milestones.
+4. Record `progress.event` for every externally meaningful state transition, not only large milestones.
 5. Call `progress.source` after a source materially informs the work.
 6. Use `progress.current` for additional state readback when needed.
 7. Call `progress.finish` when the run completes, fails, or is cancelled.
 
 The thread-side Timeline is part of Progress initialization, not an optional presentation step. `progress.start` without the immediately following `progress.open` is incomplete initialization because the host may keep the Timeline hidden otherwise.
 
-Do not log every trivial tool call. Prefer semantic milestones.
+## Interruption and resume
+
+User interruption, correction, reprioritization, cancellation, or a tool/runtime interruption is itself a Progress state change.
+
+- When an interruption is observed, immediately record a `status` or `decision` event describing the visible change and the new next step.
+- If execution is paused between tool calls and the interruption cannot be recorded before control returns, make the interruption event the first Progress write on resume.
+- Resume an existing run with `progress.current` -> `progress.open` -> a concise `status` event stating that work has resumed and what changed.
+- Preserve the same `runId` unless the user clearly starts a separate task.
+- Do not silently overwrite the old plan after an interruption; record the changed phase, percent, or `next` field so the Timeline shows the transition.
+
+## Fine-grained visibility
+
+Prefer frequent, compact events so the Timeline reflects what is happening while work is in progress. Record at least the following state changes when they occur:
+
+- file create / patch / replace / delete and the affected path
+- external tool or process start, completion, failure, cancellation, retry, or timeout
+- queued -> claimed -> running -> success/failure transitions for CI, jobs, or durable tasks
+- branch creation/switch, commit, push, merge, deploy, or release
+- validation/check/test/build start and result
+- a source or inspection that changes the plan or reveals a relevant finding
+- a change of phase, percent, next step, scope, or target caused by new information
+- user interruption, correction, reprioritization, and subsequent resume
+
+Use `progress.process` for process lifecycle snapshots and `progress.event` for the surrounding human-readable state changes. Pure reads that do not change state and do not produce a useful finding may be omitted, but when in doubt prefer a short event over hiding visible work.
 
 ## Process integration
 
