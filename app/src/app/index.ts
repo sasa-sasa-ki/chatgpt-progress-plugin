@@ -9,7 +9,10 @@ import type { CallToolResult } from "@modelcontextprotocol/client";
 import type { ProgressEvent, ProgressRun } from "../shared/types.js";
 import "./style.css";
 
-const app = new App({ name: "Progress", version: "0.2.0" });
+const app = new App(
+  { name: "Progress", version: "0.2.1" },
+  { availableDisplayModes: ["inline", "pip"] },
+);
 
 const titleEl = document.getElementById("title")!;
 const statusEl = document.getElementById("status")!;
@@ -63,22 +66,38 @@ function render(run: ProgressRun | null): void {
   const fragment = document.createDocumentFragment();
   for (const event of [...run.events].reverse()) {
     const item = document.createElement("li");
-    item.className = "event";
+    item.className = event.kind === "decision" ? "event event-decision" : "event";
 
     const meta = document.createElement("div");
     meta.className = "event-meta";
     meta.textContent = `${time(event)} · ${event.kind}`;
 
-    const summary = document.createElement("p");
+    const summary = document.createElement(event.kind === "decision" ? "h3" : "p");
+    summary.className = event.kind === "decision" ? "event-summary event-summary-decision" : "event-summary";
     summary.textContent = event.summary;
 
     item.append(meta, summary);
 
     if (event.detail) {
-      const detail = document.createElement("p");
-      detail.className = "event-detail";
-      detail.textContent = event.detail;
-      item.append(detail);
+      if (event.kind === "decision") {
+        const disclosure = document.createElement("details");
+        disclosure.className = "decision-detail";
+
+        const disclosureSummary = document.createElement("summary");
+        disclosureSummary.textContent = "判断理由を表示";
+
+        const detail = document.createElement("p");
+        detail.className = "event-detail";
+        detail.textContent = event.detail;
+
+        disclosure.append(disclosureSummary, detail);
+        item.append(disclosure);
+      } else {
+        const detail = document.createElement("p");
+        detail.className = "event-detail";
+        detail.textContent = event.detail;
+        item.append(detail);
+      }
     }
 
     if (event.source?.uri) {
@@ -134,6 +153,18 @@ function applyHostContext(context: McpUiHostContext): void {
   if (context.styles?.css?.fonts) applyHostFonts(context.styles.css.fonts);
 }
 
+async function requestPreferredDisplayMode(
+  context: McpUiHostContext | undefined,
+): Promise<void> {
+  if (!context?.availableDisplayModes?.includes("pip")) return;
+
+  try {
+    await app.requestDisplayMode({ mode: "pip" });
+  } catch (error) {
+    console.warn("Progress host did not accept pip display mode.", error);
+  }
+}
+
 app.ontoolresult = (result) => {
   const run = extractRun(result);
   if (run) render(run);
@@ -153,6 +184,7 @@ async function start(): Promise<void> {
   await app.connect();
   const context = app.getHostContext();
   if (context) applyHostContext(context);
+  await requestPreferredDisplayMode(context);
   await refresh().catch(console.error);
   pollHandle = window.setInterval(() => {
     refresh().catch(console.error);

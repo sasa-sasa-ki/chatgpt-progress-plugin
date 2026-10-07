@@ -124,6 +124,39 @@ h2 {
   line-height: 1.45;
 }
 
+.event-summary {
+  margin: 5px 0 0;
+  line-height: 1.45;
+}
+
+.event-decision {
+  padding: 14px 16px;
+  border-width: 2px;
+}
+
+.event-summary-decision {
+  margin: 7px 0 0;
+  font-size: 17px;
+  line-height: 1.45;
+}
+
+.decision-detail {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border-secondary, color-mix(in srgb, CanvasText 18%, transparent));
+}
+
+.decision-detail summary {
+  cursor: pointer;
+  color: var(--color-text-secondary, GrayText);
+  font-size: 12px;
+  user-select: none;
+}
+
+.decision-detail[open] summary {
+  margin-bottom: 6px;
+}
+
 .event-detail {
   color: var(--color-text-secondary, GrayText);
   font-size: 12px;

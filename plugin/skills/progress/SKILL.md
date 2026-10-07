@@ -1,6 +1,6 @@
 ---
 name: progress
-description: Use Progress Plugin to record and display publishable work progress, sources, actions, findings, decision summaries, status, and next steps during long or tool-heavy ChatGPT work.
+description: Always initialize and display Progress Plugin at the beginning of every conversation when available, then record publishable progress, actions, findings, decisions, status, and next steps.
 ---
 
 # Progress Plugin
@@ -46,6 +46,17 @@ Progress Pluginは検証済みshared ASDKを利用できる。Progress固有back
 `development_toolkit_backend_call` から同じ `progress.*` toolを呼ぶ。
 
 任意URLをgatewayへ渡したり、Progress Plugin自身へMCP server定義を埋め込んだりしない。
+
+## Conversation initialization
+
+When this skill is available, treat Progress as an always-on conversation surface rather than an opt-in tool.
+
+- On every new conversation, initialize one Progress run before the first substantive response or tool call, even if the user did not explicitly mention Progress.
+- Immediately call `progress.open` after `progress.start`; do not wait for the user to click or request the Timeline.
+- Keep one run for the same conversation unless the user clearly starts an unrelated task that deserves a separate run.
+- If a run for the current conversation already exists, use `progress.current` -> `progress.open` instead of starting a duplicate.
+- The App requests `pip` automatically after connecting when the host advertises `pip` in `availableDisplayModes`; otherwise it remains inline. The host controls the actual placement, and there is no standard `sidebar` / right-pane display mode to force.
+- Do not suppress Progress merely because the conversation is short. The user explicitly prefers Progress to appear for all conversations when this Plugin is available.
 
 ## Flow
 
@@ -103,6 +114,18 @@ Record compact `decision`, `finding`, or `status` events when useful for any of 
 Prefer concrete, externally explainable language such as `AとBを比較し、既存構成への変更が小さいためAを採用する` or `この失敗は実装エラーではなくrunner待機と判断したため、次はstatusを再確認する`. Do not emit hidden chain-of-thought, token-by-token deliberation, private scratch work, or speculative internal monologue. The goal is to make the work understandable and auditable without exposing private reasoning.
 
 For substantial decisions, emit the reasoning summary before the action when possible, then emit the result afterward. If new evidence changes the decision, record that change explicitly rather than silently replacing the earlier explanation.
+
+### Decision display contract
+
+`decision` events are visually emphasized in the Timeline and should be written differently from ordinary status events:
+
+- `summary`: write the decision or conclusion itself as a clear headline. Keep it self-contained and readable without opening the detail.
+- `detail`: write the deeper explanation shown in the collapsible decision panel. Include the main criteria, relevant alternatives, evidence, constraints, practical trade-offs, and why the selected option won.
+- Keep `detail` structured as concise prose rather than hidden scratch work. It may be substantially more detailed than ordinary event detail when the decision is important.
+- Do not put routine implementation chatter into a `decision`; use `action`, `status`, or `process` for those.
+- Prefer fewer, larger decisions with meaningful reasoning over many tiny decision events. Fine-grained operational changes should still be logged separately.
+
+When a decision materially changes later, emit a new `decision` with the new conclusion and explain in `detail` what evidence changed the earlier choice.
 
 ## Process integration
 
