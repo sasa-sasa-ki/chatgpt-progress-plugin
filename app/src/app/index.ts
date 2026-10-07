@@ -10,11 +10,12 @@ import type { ProgressEvent, ProgressRun } from "../shared/types.js";
 import "./style.css";
 
 const app = new App(
-  { name: "Progress", version: "0.2.1" },
+  { name: "Progress", version: "0.2.2" },
   { availableDisplayModes: ["inline", "pip"] },
 );
 
 const titleEl = document.getElementById("title")!;
+const connectionEl = document.getElementById("connection")!;
 const statusEl = document.getElementById("status")!;
 const percentEl = document.getElementById("percent")!;
 const phaseEl = document.getElementById("phase")!;
@@ -30,6 +31,8 @@ let activeRunId: string | undefined;
 let pollHandle: number | undefined;
 let renderedRunId: string | undefined;
 let knownEventIds = new Set<string>();
+let consecutiveHeartbeatFailures = 0;
+let lastHeartbeatSuccess: Date | undefined;
 
 function extractRun(result: CallToolResult): ProgressRun | null {
   const data = result.structuredContent as { run?: ProgressRun | null } | undefined;
@@ -42,6 +45,56 @@ function time(event: ProgressEvent): string {
     minute: "2-digit",
     second: "2-digit",
   }).format(new Date(event.timestamp));
+}
+
+function heartbeatTime(value: Date): string {
+  return new Intl.DateTimeFormat("ja-JP", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(value);
+}
+
+function updateConnectionIndicator(): void {
+  connectionEl.classList.remove("is-connected", "is-reconnecting", "is-disconnected", "is-connecting");
+
+  if (consecutiveHeartbeatFailures === 0 && lastHeartbeatSuccess) {
+    connectionEl.classList.add("is-connected");
+    connectionEl.textContent = `接続中 · ${heartbeatTime(lastHeartbeatSuccess)}`;
+    return;
+  }
+
+  if (consecutiveHeartbeatFailures >= 3) {
+    connectionEl.classList.add("is-disconnected");
+    connectionEl.textContent = lastHeartbeatSuccess
+      ? `切断 · 最終 ${heartbeatTime(lastHeartbeatSuccess)}`
+      : "切断";
+    return;
+  }
+
+  if (consecutiveHeartbeatFailures > 0) {
+    connectionEl.classList.add("is-reconnecting");
+    connectionEl.textContent = lastHeartbeatSuccess
+      ? `再接続中 · 最終 ${heartbeatTime(lastHeartbeatSuccess)}`
+      : "再接続中";
+    return;
+  }
+
+  connectionEl.classList.add("is-connecting");
+  connectionEl.textContent = "接続確認中";
+}
+
+function markHeartbeatSuccess(): number {
+  const recoveredFailures = consecutiveHeartbeatFailures;
+  consecutiveHeartbeatFailures = 0;
+  lastHeartbeatSuccess = new Date();
+  updateConnectionIndicator();
+  return recoveredFailures;
+}
+
+function markHeartbeatFailure(): void {
+  consecutiveHeartbeatFailures += 1;
+  updateConnectionIndicator();
 }
 
 function typewrite(element: HTMLElement, text: string): void {
@@ -192,11 +245,36 @@ function render(run: ProgressRun | null): void {
 }
 
 async function refresh(): Promise<void> {
-  const result = await app.callServerTool({
-    name: "progress.current",
-    arguments: activeRunId ? { runId: activeRunId } : {},
-  });
-  render(extractRun(result));
+  try {
+    const result = await app.callServerTool({
+      name: "progress.current",
+      arguments: activeRunId ? { runId: activeRunId } : {},
+    });
+    const run = extractRun(result);
+    const recoveredFailures = markHeartbeatSuccess();
+    render(run);
+
+    if (recoveredFailures > 0 && run?.status === "running") {
+      void app.callServerTool({
+        name: "progress.event",
+        arguments: {
+          runId: run.id,
+          kind: "status",
+          summary: "Progress 接続が回復しました。",
+          detail: `${recoveredFailures} 回のheartbeat失敗後に接続が復旧しました。`,
+          phase: run.phase,
+          percent: run.percent,
+          next: run.next,
+          status: run.status,
+        },
+      }).catch((error) => console.warn("Failed to record Progress recovery event.", error));
+    }
+  } catch (error) {
+    markHeartbeatFailure();
+    if (consecutiveHeartbeatFailures === 1 || consecutiveHeartbeatFailures === 3) {
+      console.warn("Progress heartbeat failed.", error);
+    }
+  }
 }
 
 function applyHostContext(context: McpUiHostContext): void {
@@ -218,6 +296,7 @@ async function requestPreferredDisplayMode(
 }
 
 app.ontoolresult = (result) => {
+  markHeartbeatSuccess();
   const run = extractRun(result);
   if (run) render(run);
 };
@@ -229,18 +308,36 @@ app.onteardown = async () => {
 };
 
 refreshEl.addEventListener("click", () => {
-  refresh().catch(console.error);
+  void refresh();
+});
+
+window.addEventListener("offline", () => {
+  consecutiveHeartbeatFailures = Math.max(consecutiveHeartbeatFailures, 3);
+  updateConnectionIndicator();
+});
+
+window.addEventListener("online", () => {
+  if (consecutiveHeartbeatFailures > 0) {
+    consecutiveHeartbeatFailures = 1;
+    updateConnectionIndicator();
+  }
+  void refresh();
 });
 
 async function start(): Promise<void> {
+  updateConnectionIndicator();
   await app.connect();
   const context = app.getHostContext();
   if (context) applyHostContext(context);
   await requestPreferredDisplayMode(context);
-  await refresh().catch(console.error);
+  await refresh();
   pollHandle = window.setInterval(() => {
-    refresh().catch(console.error);
+    void refresh();
   }, 2000);
 }
 
-start().catch(console.error);
+start().catch((error) => {
+  consecutiveHeartbeatFailures = 3;
+  updateConnectionIndicator();
+  console.error(error);
+});
