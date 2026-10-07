@@ -187,3 +187,56 @@ h2 {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.typewriter-active::after {
+  content: "▌";
+  margin-left: 2px;
+  opacity: 0.5;
+  animation: typewriter-caret 700ms steps(1, end) infinite;
+}
+
+.next-decision {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border-secondary, color-mix(in srgb, CanvasText 16%, transparent));
+  border-radius: 10px;
+  background: var(--color-background-secondary, color-mix(in srgb, CanvasText 4%, Canvas));
+}
+
+.next-decision.is-active {
+  animation: next-decision-glow 2.4s ease-in-out infinite;
+}
+
+.next-decision-label {
+  margin: 0;
+  color: var(--color-text-tertiary, var(--color-text-secondary, GrayText));
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.next-decision-text {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@keyframes typewriter-caret {
+  0%, 45% { opacity: 0.5; }
+  46%, 100% { opacity: 0; }
+}
+
+@keyframes next-decision-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 color-mix(in srgb, var(--color-text-primary, CanvasText) 0%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 16px color-mix(in srgb, var(--color-text-primary, CanvasText) 12%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typewriter-active::after,
+  .next-decision.is-active {
+    animation: none;
+  }
+}

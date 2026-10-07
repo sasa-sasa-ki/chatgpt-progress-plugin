@@ -21,11 +21,15 @@ const phaseEl = document.getElementById("phase")!;
 const fillEl = document.getElementById("bar-fill") as HTMLElement;
 const nextEl = document.getElementById("next")!;
 const eventsEl = document.getElementById("events")!;
+const nextDecisionEl = document.getElementById("next-decision")!;
+const nextDecisionTextEl = document.getElementById("next-decision-text")!;
 const emptyEl = document.getElementById("empty")!;
 const refreshEl = document.getElementById("refresh") as HTMLButtonElement;
 
 let activeRunId: string | undefined;
 let pollHandle: number | undefined;
+let renderedRunId: string | undefined;
+let knownEventIds = new Set<string>();
 
 function extractRun(result: CallToolResult): ProgressRun | null {
   const data = result.structuredContent as { run?: ProgressRun | null } | undefined;
@@ -40,6 +44,31 @@ function time(event: ProgressEvent): string {
   }).format(new Date(event.timestamp));
 }
 
+function typewrite(element: HTMLElement, text: string): void {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    element.textContent = text;
+    return;
+  }
+
+  const characters = Array.from(text);
+  let index = 0;
+  element.textContent = "";
+  element.classList.add("typewriter-active");
+
+  const step = (): void => {
+    if (!element.isConnected) return;
+    index += 1;
+    element.textContent = characters.slice(0, index).join("");
+    if (index < characters.length) {
+      window.setTimeout(step, 16);
+      return;
+    }
+    element.classList.remove("typewriter-active");
+  };
+
+  window.setTimeout(step, 20);
+}
+
 function render(run: ProgressRun | null): void {
   if (!run) {
     titleEl.textContent = "現在の作業";
@@ -48,10 +77,20 @@ function render(run: ProgressRun | null): void {
     phaseEl.textContent = "待機中";
     fillEl.style.width = "0%";
     nextEl.textContent = "Progress run が開始されるとここに表示されます。";
+    nextDecisionTextEl.textContent = "次の判断を待っています。";
+    nextDecisionEl.classList.remove("is-active");
     eventsEl.replaceChildren();
     emptyEl.hidden = false;
     activeRunId = undefined;
+    renderedRunId = undefined;
+    knownEventIds.clear();
     return;
+  }
+
+  const firstRenderForRun = renderedRunId !== run.id;
+  if (firstRenderForRun) {
+    renderedRunId = run.id;
+    knownEventIds = new Set(run.events.map((event) => event.id));
   }
 
   activeRunId = run.id;
@@ -62,6 +101,13 @@ function render(run: ProgressRun | null): void {
   phaseEl.textContent = run.phase;
   fillEl.style.width = `${run.percent}%`;
   nextEl.textContent = run.next ? `次: ${run.next}` : "次工程は未設定です。";
+  if (run.status === "running") {
+    nextDecisionTextEl.textContent = run.next ?? "次の判断を待っています。";
+    nextDecisionEl.classList.add("is-active");
+  } else {
+    nextDecisionTextEl.textContent = "この作業は完了しました。";
+    nextDecisionEl.classList.remove("is-active");
+  }
 
   const fragment = document.createDocumentFragment();
   for (const event of [...run.events].reverse()) {
@@ -74,7 +120,12 @@ function render(run: ProgressRun | null): void {
 
     const summary = document.createElement(event.kind === "decision" ? "h3" : "p");
     summary.className = event.kind === "decision" ? "event-summary event-summary-decision" : "event-summary";
-    summary.textContent = event.summary;
+    const shouldTypewrite = !firstRenderForRun && !knownEventIds.has(event.id);
+    if (shouldTypewrite) {
+      typewrite(summary, event.summary);
+    } else {
+      summary.textContent = event.summary;
+    }
 
     item.append(meta, summary);
 
@@ -136,6 +187,7 @@ function render(run: ProgressRun | null): void {
 
     fragment.append(item);
   }
+  for (const event of run.events) knownEventIds.add(event.id);
   eventsEl.replaceChildren(fragment);
 }
 
