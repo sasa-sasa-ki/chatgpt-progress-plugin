@@ -49,12 +49,15 @@ Progress Pluginは検証済みshared ASDKを利用できる。Progress固有back
 
 ## Flow
 
-1. Call `progress.start` near the start of a multi-step run.
-2. Call `progress.event` at meaningful milestones.
-3. Call `progress.source` after a source materially informs the work.
-4. Use `progress.current` when current state is requested.
-5. Call `progress.finish` when the run completes, fails, or is cancelled.
-6. Open `progress.open` when the user wants the thread-side timeline.
+1. Call `progress.start` before the first substantive tool call of a multi-step run.
+2. Immediately call `progress.open` with the returned `runId` before substantive work begins. This is required whenever Progress is being used; do not wait for the user to ask for the Timeline.
+3. When resuming an existing run, call `progress.current` and then `progress.open` before continuing substantive work.
+4. Call `progress.event` at meaningful milestones.
+5. Call `progress.source` after a source materially informs the work.
+6. Use `progress.current` for additional state readback when needed.
+7. Call `progress.finish` when the run completes, fails, or is cancelled.
+
+The thread-side Timeline is part of Progress initialization, not an optional presentation step. `progress.start` without the immediately following `progress.open` is incomplete initialization because the host may keep the Timeline hidden otherwise.
 
 Do not log every trivial tool call. Prefer semantic milestones.
 
