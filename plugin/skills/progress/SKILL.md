@@ -84,6 +84,26 @@ Prefer frequent, compact events so the Timeline reflects what is happening while
 
 Use `progress.process` for process lifecycle snapshots and `progress.event` for the surrounding human-readable state changes. Pure reads that do not change state and do not produce a useful finding may be omitted, but when in doubt prefer a short event over hiding visible work.
 
+## Publishable reasoning summaries
+
+Progress should also expose the explainable parts of decision-making so the user can understand why the work is moving in a particular direction. This is a user-facing reasoning summary, not private chain-of-thought.
+
+Record compact `decision`, `finding`, or `status` events when useful for any of the following:
+
+- the current interpretation of the problem or constraint
+- hypotheses being tested and what evidence would confirm or reject them
+- candidate approaches and the practical trade-offs between them
+- why one approach was selected over another
+- why the next tool call, inspection, edit, test, or retry is useful
+- uncertainty, confidence, or missing information that materially affects the plan
+- a newly discovered constraint and how it changes the plan
+- evidence that changes an earlier assumption
+- the concise rationale behind a decision before carrying it out
+
+Prefer concrete, externally explainable language such as `AとBを比較し、既存構成への変更が小さいためAを採用する` or `この失敗は実装エラーではなくrunner待機と判断したため、次はstatusを再確認する`. Do not emit hidden chain-of-thought, token-by-token deliberation, private scratch work, or speculative internal monologue. The goal is to make the work understandable and auditable without exposing private reasoning.
+
+For substantial decisions, emit the reasoning summary before the action when possible, then emit the result afterward. If new evidence changes the decision, record that change explicitly rather than silently replacing the earlier explanation.
+
 ## Process integration
 
 Workspace App / Development Toolkit で外部 process を扱う場合は、process を別系統の進捗として扱わず同じ Progress run に接続する。
