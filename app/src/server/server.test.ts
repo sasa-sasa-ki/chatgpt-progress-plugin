@@ -99,3 +99,33 @@ test("UI can queue instructions without taking over the conversation and MCP can
   assert.equal(contentOf(refreshed)?.run?.instructions?.[0]?.status, "applied");
   assert.equal(contentOf(refreshed)?.run?.checkpoints?.length, 1);
 });
+
+test("Only progress.open mounts the widget; UI-only helpers remain callable without widget resource", async (t) => {
+  const store = new MemoryProgressStore();
+  const server = createProgressServer(store);
+  const client = new Client({ name: "progress-widget-tools-test", version: "1.0.0" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  t.after(async () => { await client.close(); await server.close(); });
+
+  const tools = (await client.listTools()).tools;
+  const open = tools.find((tool) => tool.name === "progress.open");
+  assert.equal((open?._meta as { ui?: { resourceUri?: string } })?.ui?.resourceUri, "ui://progress/timeline-v3");
+
+  for (const name of ["progress.list", "progress.instruction.submit"]) {
+    const helper = tools.find((tool) => tool.name === name);
+    assert.ok(helper, name + " must be registered");
+    const ui = (helper._meta as { ui?: { resourceUri?: string; visibility?: string[] } })?.ui;
+    assert.deepEqual(ui?.visibility, ["app"]);
+    assert.equal(ui?.resourceUri, undefined, name + " must not mount its own widget");
+  }
+
+  const running = store.start({ title: "Live intervention" });
+  const submitted = await client.callTool({
+    name: "progress.instruction.submit",
+    arguments: { runId: running.id, clientRequestId: crypto.randomUUID(), text: "Continue with tests" },
+  });
+  assert.equal(submitted.isError, undefined);
+  assert.equal(store.instructions(running.id)[0]?.text, "Continue with tests");
+});

@@ -456,9 +456,22 @@ function renderLive(): void {
 }
 
 function renderInstructions(run: ProgressRun | null): void {
-  instructionTextEl.disabled = !run || run.status !== "running";
-  instructionSubmitEl.disabled = !run || run.status !== "running";
-  checkpointSaveEl.disabled = !run || run.status !== "running";
+  const acceptsInstruction = run != null && run.id === pinnedRunId && run.status === "running";
+  // Keep the composer editable for drafts even if this run is no longer active.
+  // Disabling the textarea made it look as though intervention was unavailable.
+  instructionTextEl.disabled = false;
+  instructionTextEl.placeholder = acceptsInstruction
+    ? "進行中の作業への追加指示を入力"
+    : "ここに下書きできます。送信には進行中のProgress runが必要です";
+  instructionSubmitEl.disabled = !acceptsInstruction;
+  checkpointSaveEl.disabled = !acceptsInstruction;
+  if (!acceptsInstruction) {
+    instructionFeedbackEl.textContent = run
+      ? "この進捗は終了しています。進行中のrunを選択すると送信できます。"
+      : "進捗が未選択です。progress.openで現在のrunを開くと送信できます。";
+  } else if (instructionFeedbackEl.textContent.startsWith("進捗が未選択") || instructionFeedbackEl.textContent.startsWith("この進捗は終了")) {
+    instructionFeedbackEl.textContent = "";
+  }
   const fragment = document.createDocumentFragment();
   for (const instruction of [...(run?.instructions ?? [])].reverse().slice(0, 20)) {
     const item = document.createElement("li");

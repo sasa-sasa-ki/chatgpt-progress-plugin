@@ -63,6 +63,10 @@ export function createProgressServer(
     "openai/ui": { entrypoints: [{ type: "thread" }] },
   };
 
+  // Widget-only helpers must not advertise a UI resource. Only progress.open
+  // mounts the timeline; the UI invokes these helpers through callServerTool.
+  const widgetOnlyMeta = { ui: { visibility: ["app"] } };
+
   registerAppTool(
     server,
     "progress.open",
@@ -206,8 +210,7 @@ export function createProgressServer(
     },
   );
 
-  registerAppTool(
-    server,
+  server.registerTool(
     "progress.list",
     {
       title: "List progress runs",
@@ -216,12 +219,7 @@ export function createProgressServer(
         limit: z.number().int().min(1).max(50).default(20),
       }),
       annotations: readonly,
-      _meta: {
-        ui: {
-          resourceUri: uiUri,
-          visibility: ["app"],
-        },
-      },
+      _meta: widgetOnlyMeta,
     },
     async ({ limit }) => {
       const runs = store.list(limit);
@@ -230,14 +228,13 @@ export function createProgressServer(
   );
 
 
-  registerAppTool(
-    server,
+  server.registerTool(
     "progress.instruction.submit",
     {
       title: "Add instruction from Progress UI",
       description: "Queue an additional instruction for the selected run without cancelling the ongoing conversation.",
       inputSchema: instructionSubmitSchema,
-      _meta: { ui: { resourceUri: uiUri, visibility: ["app"] } },
+      _meta: widgetOnlyMeta,
     },
     async ({ runId, clientRequestId, text }) => {
       const instruction = store.submitInstruction(runId, clientRequestId, text);
