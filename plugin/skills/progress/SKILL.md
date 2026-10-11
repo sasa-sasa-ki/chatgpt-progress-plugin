@@ -189,3 +189,12 @@ interrupt or a new chat turn.
 - `queued` means stored but not yet fetched. `received` means the assistant acknowledged reading it, not applying it. `applied` requires the requested action to have actually been incorporated.
 - UI may show outstanding instruction counts and an aging indicator; this does not prove the assistant is blocked or that an underlying process has failed.
 - The UI cannot synchronously interrupt a model generation. Poll at phase transitions and external tool-result boundaries to keep intervention latency reasonable.
+
+### Rebaseline progress when intervention changes scope
+
+When a new UI instruction materially expands, reduces, or reprioritizes the remaining work, recompute the visible progress from verified completed work and the new scope. The percentage is not required to increase monotonically: lower it when there is meaningful newly added work; raise it when work is removed or completed. Do not invent precision or change the number merely because a message arrived.
+
+- Publish a `progress.event` of kind `decision` or `status` with the old/new percentages, what changed in scope, and a concise user-facing reason. Update `phase` and `next` if the plan changed.
+- Preserve existing completed work, tool receipts and checkpoints. Do not silently erase history or suggest earlier work became undone.
+- On a minor clarification that does not change estimated workload, retain the percentage and record the clarified next action only if useful.
+- Acknowledge `received` before acting and `applied` only after the adjustment/request is actually incorporated.

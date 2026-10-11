@@ -10,7 +10,7 @@ import type { ProgressEvent, ProgressRun, ProgressInstruction } from "../shared/
 import "./style.css";
 
 const app = new App(
-  { name: "Progress", version: "0.5.0" },
+  { name: "Progress", version: "0.5.1" },
   { availableDisplayModes: ["inline", "pip"] },
 );
 

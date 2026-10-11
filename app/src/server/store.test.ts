@@ -148,3 +148,29 @@ test("checkpoint survives snapshot restore and remains scoped to its run", () =>
     summary: "late", completed: [], pending: [], nextAction: "none",
   }), /completed/);
 });
+
+test("UI intervention can rebaseline progress down or up without erasing prior milestones", () => {
+  const store = new MemoryProgressStore();
+  const run = store.start({ title: "Changing scope", phase: "Final validation", percent: 90 });
+  const reduced = store.append(run.id, {
+    kind: "decision",
+    summary: "Expanded scope after user instruction",
+    detail: "New UI behavior requires validation.",
+    phase: "Replanned",
+    percent: 70,
+    next: "Validate new behavior",
+  });
+  assert.equal(reduced.percent, 70);
+  assert.equal(reduced.events[0]?.percent, 90);
+  assert.equal(reduced.events.at(-1)?.percent, 70);
+  const increased = store.append(run.id, {
+    kind: "status",
+    summary: "Removed unnecessary work",
+    percent: 85,
+    next: "Finish the remaining tests",
+  });
+  assert.equal(increased.percent, 85);
+  assert.equal(increased.events.length, 3);
+  assert.equal(increased.next, "Finish the remaining tests");
+  assert.equal(store.current(run.id)?.events[1]?.summary, "Expanded scope after user instruction");
+});
