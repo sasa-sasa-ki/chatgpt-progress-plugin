@@ -215,6 +215,8 @@ function renderApps(run: ProgressRun): void {
 }
 
 function render(run: ProgressRun | null): void {
+  // Ignore an out-of-order response before updating any UI sections.
+  if (run && renderedRunId === run.id && lastRenderedUpdatedAt && run.updatedAt < lastRenderedUpdatedAt) return;
   visibleRun = run;
   renderLive();
   renderInstructions(run);
