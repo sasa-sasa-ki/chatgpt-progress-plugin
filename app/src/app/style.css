@@ -458,3 +458,30 @@ h2 {
 .instruction-applied { color: var(--color-text-success, CanvasText); }
 .instruction-rejected { color: var(--color-text-danger, CanvasText); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+
+/* v0.6: independent status evidence surfaces */
+.diagnostic-panel {
+  display: grid;
+  gap: 10px;
+  padding: 13px;
+  border: 1px solid var(--color-border-secondary, color-mix(in srgb, CanvasText 16%, transparent));
+  border-radius: 12px;
+}
+.diagnostic-panel h2 { margin: 0; }
+.diagnostic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 8px; }
+.diagnostic-grid > div {
+  padding: 10px;
+  border: 1px solid var(--color-border-secondary, color-mix(in srgb, CanvasText 12%, transparent));
+  border-radius: 8px;
+  background: var(--color-background-secondary, transparent);
+}
+.diagnostic-grid strong { font-size: 11px; font-weight: 600; }
+.diagnostic-grid p { margin: 5px 0 0; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+#diagnostic-explanation { margin: 0; line-height: 1.5; }
+#diagnostic-recheck {
+  justify-self: start; font: inherit; font-size: 12px; padding: 7px 10px;
+  border-radius: 8px; border: 1px solid var(--color-border-secondary, GrayText);
+  background: var(--color-background-secondary, Canvas); color: inherit; cursor: pointer;
+}
+#diagnostic-recheck:disabled { cursor: wait; opacity: .6; }

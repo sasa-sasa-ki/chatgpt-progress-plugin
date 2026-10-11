@@ -7,10 +7,11 @@ import {
 } from "@modelcontextprotocol/ext-apps";
 import type { CallToolResult } from "@modelcontextprotocol/client";
 import type { ProgressEvent, ProgressRun, ProgressInstruction } from "../shared/types.js";
+import { diagnoseProgress } from "../shared/diagnostics.js";
 import "./style.css";
 
 const app = new App(
-  { name: "Progress", version: "0.5.1" },
+  { name: "Progress", version: "0.6.0" },
   { availableDisplayModes: ["inline", "pip"] },
 );
 
@@ -30,6 +31,11 @@ const refreshEl = document.getElementById("refresh") as HTMLButtonElement;
 const liveAgeEl = document.getElementById("live-age")!;
 const liveStateEl = document.getElementById("live-state")!;
 const liveProcessesEl = document.getElementById("live-processes")!;
+const diagnosticConnectionEl = document.getElementById("diagnostic-connection")!;
+const diagnosticActivityEl = document.getElementById("diagnostic-activity")!;
+const diagnosticProcessEl = document.getElementById("diagnostic-process")!;
+const diagnosticExplanationEl = document.getElementById("diagnostic-explanation")!;
+const diagnosticRecheckEl = document.getElementById("diagnostic-recheck") as HTMLButtonElement;
 const instructionsEl = document.getElementById("instructions")!;
 const instructionSummaryEl = document.getElementById("instruction-summary")!;
 const instructionFormEl = document.getElementById("instruction-form") as HTMLFormElement;
@@ -52,6 +58,7 @@ let knownEventIds = new Set<string>();
 const eventElements = new Map<string, HTMLLIElement>();
 let consecutiveHeartbeatFailures = 0;
 let lastHeartbeatSuccess: Date | undefined;
+let refreshInFlight = false;
 let lastNextDecisionText: string | undefined;
 let refreshSequence = 0;
 let lastAppliedRefreshSequence = 0;
@@ -67,14 +74,6 @@ function time(event: ProgressEvent): string {
     minute: "2-digit",
     second: "2-digit",
   }).format(new Date(event.timestamp));
-}
-
-function heartbeatTime(value: Date): string {
-  return new Intl.DateTimeFormat("ja-JP", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).format(value);
 }
 
 function kindLabel(kind: ProgressEvent["kind"]): string {
@@ -107,33 +106,22 @@ function inferredApp(event: ProgressEvent): string | undefined {
   return undefined;
 }
 
+const diagnostics = () => diagnoseProgress({
+  run: visibleRun,
+  browserOnline: navigator.onLine,
+  consecutiveFailures: consecutiveHeartbeatFailures,
+  lastProgressReadAt: lastHeartbeatSuccess?.getTime(),
+  now: Date.now(),
+});
+
 function updateConnectionIndicator(): void {
+  const connection = diagnostics().connection;
   connectionEl.classList.remove("is-connected", "is-reconnecting", "is-disconnected", "is-connecting");
-
-  if (consecutiveHeartbeatFailures === 0 && lastHeartbeatSuccess) {
-    connectionEl.classList.add("is-connected");
-    connectionEl.textContent = `接続中 · ${heartbeatTime(lastHeartbeatSuccess)}`;
-    return;
-  }
-
-  if (consecutiveHeartbeatFailures >= 3) {
-    connectionEl.classList.add("is-disconnected");
-    connectionEl.textContent = lastHeartbeatSuccess
-      ? `切断 · 最終 ${heartbeatTime(lastHeartbeatSuccess)}`
-      : "切断";
-    return;
-  }
-
-  if (consecutiveHeartbeatFailures > 0) {
-    connectionEl.classList.add("is-reconnecting");
-    connectionEl.textContent = lastHeartbeatSuccess
-      ? `再接続中 · 最終 ${heartbeatTime(lastHeartbeatSuccess)}`
-      : "再接続中";
-    return;
-  }
-
-  connectionEl.classList.add("is-connecting");
-  connectionEl.textContent = "接続確認中";
+  const className = connection.state === "connected" ? "is-connected"
+    : connection.state === "offline" || connection.state === "disconnected" ? "is-disconnected"
+      : connection.state === "checking" ? "is-connecting" : "is-reconnecting";
+  connectionEl.classList.add(className);
+  connectionEl.textContent = connection.label;
 }
 
 function markHeartbeatSuccess(): number {
@@ -421,38 +409,43 @@ function ageLabel(iso: string): string {
 }
 
 function renderLive(): void {
+  const diagnostic = diagnostics();
+  diagnosticConnectionEl.textContent = diagnostic.connection.label;
+  diagnosticActivityEl.textContent = diagnostic.activity.label;
+  const failed = diagnostic.processes.filter((process) => process.evidence === "failed" || process.evidence === "cancelled").length;
+  const uncertain = diagnostic.processes.filter((process) => process.evidence === "unverified-running").length;
+  diagnosticProcessEl.textContent = diagnostic.processes.length === 0
+    ? "外部処理の状態報告なし"
+    : failed > 0
+      ? `失敗・キャンセル報告 ${failed}件（個別処理）`
+      : uncertain > 0
+        ? `稼働状態の再確認が必要 ${uncertain}件`
+        : `最終状態の報告 ${diagnostic.processes.length}件`;
+  diagnosticExplanationEl.textContent = diagnostic.connection.detail + " " + diagnostic.activity.detail;
+  updateConnectionIndicator();
+
   const run = visibleRun;
-  if (!run) {
-    liveAgeEl.textContent = "記録なし";
-    liveStateEl.textContent = "このチャットの作業はまだ選択されていません。";
-    liveProcessesEl.replaceChildren();
-    return;
-  }
-  const lastEvent = run.events.at(-1);
-  const lastObservedAt = lastEvent?.timestamp ?? run.startedAt;
-  const seconds = (Date.now() - new Date(lastObservedAt).getTime()) / 1000;
-  liveAgeEl.textContent = "最終活動 " + ageLabel(lastObservedAt);
-  const ongoing = new Map<string, ProgressEvent>();
-  for (const event of run.events) {
-    if (event.process) ongoing.set(event.process.requestId, event);
-  }
-  const active = [...ongoing.values()].filter((event) => event.process?.status === "running");
-  liveStateEl.textContent = run.status !== "running"
-    ? "作業状態: " + run.status
-    : seconds >= 90
-      ? "90秒以上、新たな活動記録がありません。実処理の停止を意味しません。"
-      : "現在の工程: " + run.phase + " (" + run.percent + "%)";
+  liveAgeEl.textContent = diagnostic.activity.lastEventAt
+    ? "最終活動 " + ageLabel(diagnostic.activity.lastEventAt)
+    : "記録なし";
+  liveStateEl.textContent = !run
+    ? "このチャットの作業はまだ選択されていません。"
+    : run.status !== "running"
+      ? "作業状態: " + run.status
+      : diagnostic.activity.state === "stale"
+        ? "新しい作業報告がありません。実処理の停止は確認できていません。"
+        : "現在の工程: " + run.phase + " (" + run.percent + "%)";
   const fragment = document.createDocumentFragment();
-  for (const event of active.slice(-4)) {
+  for (const process of diagnostic.processes.slice(0, 5)) {
     const node = document.createElement("p");
     node.className = "live-process";
-    node.textContent = (event.process?.command ?? "処理") + " · 実行中 / 最終報告 " + ageLabel(event.timestamp);
+    node.textContent = process.command + " · " + process.label + " / 最終報告 " + ageLabel(process.observedAt);
     fragment.append(node);
   }
-  if (active.length === 0) {
+  if (diagnostic.processes.length === 0) {
     const node = document.createElement("p");
     node.className = "muted";
-    node.textContent = "実行中として報告された外部処理はありません。";
+    node.textContent = "外部処理の実行状態は未報告です。";
     fragment.append(node);
   }
   liveProcessesEl.replaceChildren(fragment);
@@ -609,40 +602,42 @@ type RefreshOptions = {
 };
 
 async function refresh(options: RefreshOptions = {}): Promise<void> {
-  // No global-latest fallback: it can belong to a different conversation.
   const runId = pinnedRunId;
-  if (!runId) return;
+  if (!runId || refreshInFlight) return;
+  refreshInFlight = true;
   const sequence = ++refreshSequence;
   const manual = options.manual ?? false;
-
   if (manual) {
     refreshEl.disabled = true;
+    diagnosticRecheckEl.disabled = true;
     refreshEl.setAttribute("aria-busy", "true");
     refreshEl.textContent = "更新中…";
   }
 
+  let deadlineHandle: number | undefined;
   try {
-    const result = await app.callServerTool({
-      name: "progress.current",
-      arguments: { runId },
-    });
+    // A stuck MCP call must not make the widget display "connected" indefinitely.
+    // Timeout is observational only; it cannot cancel an underlying execution.
+    const result = await Promise.race([
+      app.callServerTool({ name: "progress.current", arguments: { runId } }),
+      new Promise<never>((_, reject) => {
+        deadlineHandle = window.setTimeout(() => reject(new Error("Progress read exceeded 10 seconds")), 10_000);
+      }),
+    ]);
     const run = extractRun(result);
     if (result.isError || !run || run.id !== runId) throw new Error("Progress current readback failed");
+    if (runId !== pinnedRunId || sequence < lastAppliedRefreshSequence) return;
     const recoveredFailures = markHeartbeatSuccess();
-
-    if (runId === pinnedRunId && sequence >= lastAppliedRefreshSequence && run?.id === runId) {
-      lastAppliedRefreshSequence = sequence;
-      render(run);
-    }
-
-    if (runId === pinnedRunId && recoveredFailures > 0 && run?.status === "running") {
+    lastAppliedRefreshSequence = sequence;
+    render(run);
+    if (recoveredFailures > 0 && run.status === "running") {
       void app.callServerTool({
         name: "progress.event",
         arguments: {
           runId: run.id,
           kind: "status",
           summary: "Progress 接続が回復しました。",
-          detail: `${recoveredFailures} 回のheartbeat失敗後に接続が復旧しました。`,
+          detail: `${recoveredFailures} 回のread失敗後にProgress APIへの接続が復旧しました。外部実行の継続状態は未検証です。`,
           phase: run.phase,
           percent: run.percent,
           next: run.next,
@@ -652,13 +647,17 @@ async function refresh(options: RefreshOptions = {}): Promise<void> {
       }).catch((error) => console.warn("Failed to record Progress recovery event.", error));
     }
   } catch (error) {
-    markHeartbeatFailure();
+    if (runId === pinnedRunId && sequence >= lastAppliedRefreshSequence) markHeartbeatFailure();
     if (consecutiveHeartbeatFailures === 1 || consecutiveHeartbeatFailures === 3) {
-      console.warn("Progress heartbeat failed.", error);
+      console.warn("Progress read failed; external execution state remains unknown.", error);
     }
   } finally {
+    if (deadlineHandle !== undefined) window.clearTimeout(deadlineHandle);
+    refreshInFlight = false;
+    renderLive();
     if (manual) {
       refreshEl.disabled = false;
+      diagnosticRecheckEl.disabled = false;
       refreshEl.removeAttribute("aria-busy");
       refreshEl.textContent = "更新";
     }
@@ -684,7 +683,6 @@ async function requestPreferredDisplayMode(
 }
 
 app.ontoolresult = (result) => {
-  if (!result.isError) markHeartbeatSuccess();
   const data = result.structuredContent as {
     run?: ProgressRun | null;
     selectedRunId?: string | null;
@@ -720,10 +718,13 @@ checkpointSaveEl.addEventListener("click", () => { void saveCheckpoint(); });
 refreshEl.addEventListener("click", () => {
   void refresh({ manual: true });
 });
+diagnosticRecheckEl.addEventListener("click", () => {
+  void refresh({ manual: true });
+});
 
 window.addEventListener("offline", () => {
   consecutiveHeartbeatFailures = Math.max(consecutiveHeartbeatFailures, 3);
-  updateConnectionIndicator();
+  renderLive();
 });
 
 window.addEventListener("online", () => {
@@ -731,6 +732,7 @@ window.addEventListener("online", () => {
     consecutiveHeartbeatFailures = 1;
     updateConnectionIndicator();
   }
+  renderLive();
   void refresh();
 });
 
@@ -749,6 +751,6 @@ async function start(): Promise<void> {
 
 start().catch((error) => {
   consecutiveHeartbeatFailures = 3;
-  updateConnectionIndicator();
+  renderLive();
   console.error(error);
 });

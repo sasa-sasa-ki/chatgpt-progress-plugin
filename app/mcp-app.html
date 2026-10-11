@@ -40,6 +40,17 @@
         <p id="next" class="next">Progress run が開始されるとここに表示されます。</p>
       </section>
 
+      <section class="diagnostic-panel" aria-label="接続と実行の診断">
+        <h2>接続・停止の診断</h2>
+        <div class="diagnostic-grid">
+          <div><strong>Progressとの通信</strong><p id="diagnostic-connection">確認中</p></div>
+          <div><strong>作業の活動報告</strong><p id="diagnostic-activity">確認中</p></div>
+          <div><strong>外部処理の最終報告</strong><p id="diagnostic-process">確認中</p></div>
+        </div>
+        <p id="diagnostic-explanation" class="muted" aria-live="polite">Progressの通信と外部処理の稼働状態は別々に判定します。</p>
+        <button type="button" id="diagnostic-recheck">通信を再確認</button>
+      </section>
+
       <section class="activity-panel" aria-label="現在の活動">
         <div class="section-title"><h2>ライブ状況</h2><span id="live-age">記録なし</span></div>
         <p id="live-state" class="live-state">現在の活動を確認しています。</p>

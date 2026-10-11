@@ -198,3 +198,11 @@ When a new UI instruction materially expands, reduces, or reprioritizes the rema
 - Preserve existing completed work, tool receipts and checkpoints. Do not silently erase history or suggest earlier work became undone.
 - On a minor clarification that does not change estimated workload, retain the percentage and record the clarified next action only if useful.
 - Acknowledge `received` before acting and `applied` only after the adjustment/request is actually incorporated.
+
+### v0.6 distinguish connection, telemetry, and actual execution
+
+- Progress `progress.current` success proves only Progress API reachability; it does not confirm Workspace, the ChatGPT model, or an external process is still running.
+- When a Progress widget has failed reads or no new events, report the connection/feed condition as such. Never label a process stopped based only on stale telemetry.
+- For an external Workspace Task or process, obtain the **specific** taskId/requestId status from the execution authority (for example `workspace_task_status` with a known taskId), then report the result via `progress.process` or a descriptive `progress.event`. Do not use unbounded `task.list` or invent execution outcomes.
+- Treat explicit completed/failed/cancelled execution reports as last-known evidence. When a prior running report becomes old, say current state is unknown and request a fresh status. Do not turn successful connection recovery into an assertion that the underlying task has restarted.
+- Preserve the user-selected runId. Source truth remains in Workspace/CI/process authorities, while Progress is the observation UI.

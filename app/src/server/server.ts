@@ -55,7 +55,7 @@ export function createProgressServer(
   const server = new McpServer({
     name: "chatgpt-progress",
     title: "Progress",
-    version: "0.5.1",
+    version: "0.6.0",
   });
 
   const appMeta = {
