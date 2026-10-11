@@ -10,7 +10,7 @@ import type { ProgressEvent, ProgressRun } from "../shared/types.js";
 import "./style.css";
 
 const app = new App(
-  { name: "Progress", version: "0.2.6" },
+  { name: "Progress", version: "0.2.7" },
   { availableDisplayModes: ["inline", "pip"] },
 );
 
@@ -28,10 +28,12 @@ const nextDecisionTextEl = document.getElementById("next-decision-text")!;
 const emptyEl = document.getElementById("empty")!;
 const refreshEl = document.getElementById("refresh") as HTMLButtonElement;
 
-let activeRunId: string | undefined;
+let pinnedRunId: string | undefined;
 let pollHandle: number | undefined;
 let renderedRunId: string | undefined;
+let lastRenderedUpdatedAt: string | undefined;
 let knownEventIds = new Set<string>();
+const eventElements = new Map<string, HTMLLIElement>();
 let consecutiveHeartbeatFailures = 0;
 let lastHeartbeatSuccess: Date | undefined;
 let lastNextDecisionText: string | undefined;
@@ -212,21 +214,28 @@ function render(run: ProgressRun | null): void {
     appsEl.textContent = "未記録";
     eventsEl.replaceChildren();
     emptyEl.hidden = false;
-    activeRunId = undefined;
     renderedRunId = undefined;
+    lastRenderedUpdatedAt = undefined;
     knownEventIds.clear();
+    eventElements.clear();
     lastNextDecisionText = undefined;
+    return;
+  }
+
+  // Discard an older polling response if a newer tool event was already rendered.
+  if (renderedRunId === run.id && lastRenderedUpdatedAt && run.updatedAt < lastRenderedUpdatedAt) {
     return;
   }
 
   const firstRenderForRun = renderedRunId !== run.id;
   if (firstRenderForRun) {
     renderedRunId = run.id;
+    eventsEl.replaceChildren();
+    eventElements.clear();
     knownEventIds.clear();
     lastNextDecisionText = undefined;
   }
-
-  activeRunId = run.id;
+  lastRenderedUpdatedAt = run.updatedAt;
   emptyEl.hidden = true;
   titleEl.textContent = run.title;
   statusEl.textContent = run.status;
@@ -255,9 +264,19 @@ function render(run: ProgressRun | null): void {
   }
 
   const latestEventId = run.events.at(-1)?.id;
-  const fragment = document.createDocumentFragment();
+  const presentIds = new Set(run.events.map((event) => event.id));
 
+  for (const [id, element] of eventElements) {
+    if (presentIds.has(id)) continue;
+    element.remove();
+    eventElements.delete(id);
+    knownEventIds.delete(id);
+  }
+
+  // Preserve existing nodes so an expanded <details> stays open during polling.
+  const fragment = document.createDocumentFragment();
   for (const event of [...run.events].reverse()) {
+    if (eventElements.has(event.id)) continue;
     const isDecision = event.kind === "decision";
     const isReasoning = event.kind === "reasoning";
     const isNewEvent = !knownEventIds.has(event.id);
@@ -358,18 +377,21 @@ function render(run: ProgressRun | null): void {
     }
 
     fragment.append(item);
+    eventElements.set(event.id, item);
   }
 
   for (const event of run.events) knownEventIds.add(event.id);
-  eventsEl.replaceChildren(fragment);
+  eventsEl.prepend(fragment);
 }
 
 type RefreshOptions = {
-  latest?: boolean;
   manual?: boolean;
 };
 
 async function refresh(options: RefreshOptions = {}): Promise<void> {
+  // No global-latest fallback: it can belong to a different conversation.
+  const runId = pinnedRunId;
+  if (!runId) return;
   const sequence = ++refreshSequence;
   const manual = options.manual ?? false;
 
@@ -382,17 +404,17 @@ async function refresh(options: RefreshOptions = {}): Promise<void> {
   try {
     const result = await app.callServerTool({
       name: "progress.current",
-      arguments: options.latest || !activeRunId ? {} : { runId: activeRunId },
+      arguments: { runId },
     });
     const run = extractRun(result);
     const recoveredFailures = markHeartbeatSuccess();
 
-    if (sequence >= lastAppliedRefreshSequence) {
+    if (runId === pinnedRunId && sequence >= lastAppliedRefreshSequence && run?.id === runId) {
       lastAppliedRefreshSequence = sequence;
       render(run);
     }
 
-    if (recoveredFailures > 0 && run?.status === "running") {
+    if (runId === pinnedRunId && recoveredFailures > 0 && run?.status === "running") {
       void app.callServerTool({
         name: "progress.event",
         arguments: {
@@ -442,8 +464,21 @@ async function requestPreferredDisplayMode(
 
 app.ontoolresult = (result) => {
   markHeartbeatSuccess();
+  const data = result.structuredContent as {
+    run?: ProgressRun | null;
+    selectedRunId?: string | null;
+  } | undefined;
+
+  // Only progress.open explicitly chooses this conversation's run.
+  if (data && Object.prototype.hasOwnProperty.call(data, "selectedRunId")) {
+    pinnedRunId = data.selectedRunId ?? undefined;
+    lastAppliedRefreshSequence = ++refreshSequence;
+    render(data.run?.id === pinnedRunId ? (data.run ?? null) : null);
+    return;
+  }
+
   const run = extractRun(result);
-  if (run) render(run);
+  if (run && run.id === pinnedRunId) render(run);
 };
 app.onhostcontextchanged = applyHostContext;
 app.onerror = console.error;
@@ -453,7 +488,7 @@ app.onteardown = async () => {
 };
 
 refreshEl.addEventListener("click", () => {
-  void refresh({ latest: true, manual: true });
+  void refresh({ manual: true });
 });
 
 window.addEventListener("offline", () => {
@@ -466,7 +501,7 @@ window.addEventListener("online", () => {
     consecutiveHeartbeatFailures = 1;
     updateConnectionIndicator();
   }
-  void refresh({ latest: true });
+  void refresh();
 });
 
 async function start(): Promise<void> {
@@ -475,7 +510,7 @@ async function start(): Promise<void> {
   const context = app.getHostContext();
   if (context) applyHostContext(context);
   await requestPreferredDisplayMode(context);
-  await refresh({ latest: true });
+  await refresh();
   pollHandle = window.setInterval(() => {
     void refresh();
   }, 2000);

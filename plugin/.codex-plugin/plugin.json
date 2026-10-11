@@ -1,6 +1,6 @@
 {
   "name": "chatgpt-progress-plugin",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "Private Progress Plugin for observing publishable ChatGPT work activity across tools.",
   "author": {
     "name": "佐々木"

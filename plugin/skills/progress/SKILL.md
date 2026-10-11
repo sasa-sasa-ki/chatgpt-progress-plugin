@@ -55,7 +55,9 @@ When this skill is available, treat Progress as an always-on conversation surfac
 - On every new conversation, initialize one Progress run before the first substantive response or tool call, even if the user did not explicitly mention Progress.
 - Immediately call `progress.open` after `progress.start`; do not wait for the user to click or request the Timeline.
 - Keep one run for the same conversation unless the user clearly starts an unrelated task that deserves a separate run.
-- If a run for the current conversation already exists, use `progress.current` -> `progress.open` instead of starting a duplicate.
+- If a run for the current conversation already exists, use `progress.current({ runId })` -> `progress.open({ runId })` instead of starting a duplicate. Use only the runId recorded in this conversation, never the globally latest run.
+- Never call `progress.open` without `runId`. It intentionally opens an unselected view to prevent another chat's progress from appearing. `progress.current` without `runId` is a legacy global-latest read, not a way to recover the current chat's run.
+- If the current conversation's runId cannot be recovered, start a separate run; do not guess a runId from another conversation.
 - The App requests `pip` automatically after connecting when the host advertises `pip` in `availableDisplayModes`; otherwise it remains inline. The host controls the actual placement, and there is no standard `sidebar` / right-pane display mode to force.
 - Do not suppress Progress merely because the conversation is short. The user explicitly prefers Progress to appear for all conversations when this Plugin is available.
 
@@ -63,7 +65,7 @@ When this skill is available, treat Progress as an always-on conversation surfac
 
 1. Call `progress.start` before the first substantive tool call of a multi-step run.
 2. Immediately call `progress.open` with the returned `runId` before substantive work begins. This is required whenever Progress is being used; do not wait for the user to ask for the Timeline.
-3. When resuming an existing run, call `progress.current` and then `progress.open` before continuing substantive work.
+3. When resuming an existing run, call `progress.current({ runId })` and then `progress.open({ runId })` with the runId from this conversation before continuing substantive work.
 4. Record `progress.event` for every externally meaningful state transition, not only large milestones.
 5. Call `progress.source` after a source materially informs the work.
 6. Use `progress.current` for additional state readback when needed.
@@ -77,7 +79,7 @@ User interruption, correction, reprioritization, cancellation, or a tool/runtime
 
 - When an interruption is observed, immediately record a `status` or `decision` event describing the visible change and the new next step.
 - If execution is paused between tool calls and the interruption cannot be recorded before control returns, make the interruption event the first Progress write on resume.
-- Resume an existing run with `progress.current` -> `progress.open` -> a concise `status` event stating that work has resumed and what changed.
+- Resume an existing run with `progress.current({ runId })` -> `progress.open({ runId })` -> a concise `status` event stating that work has resumed and what changed.
 - Preserve the same `runId` unless the user clearly starts a separate task.
 - Do not silently overwrite the old plan after an interruption; record the changed phase, percent, or `next` field so the Timeline shows the transition.
 

@@ -20,7 +20,7 @@ import {
 import type { ProgressRun } from "../shared/types.js";
 import { MemoryProgressStore, type ProgressStore } from "./store.js";
 
-const uiUri = "ui://progress/timeline-v1";
+const uiUri = "ui://progress/timeline-v2";
 
 const readonly = {
   readOnlyHint: true,
@@ -50,7 +50,7 @@ export function createProgressServer(
   const server = new McpServer({
     name: "chatgpt-progress",
     title: "Progress",
-    version: "0.2.6",
+    version: "0.2.7",
   });
 
   const appMeta = {
@@ -63,14 +63,14 @@ export function createProgressServer(
     "progress.open",
     {
       title: "Open Progress",
-      description: "Open the current Progress timeline beside the conversation.",
+      description: "Open the explicitly selected run. Without runId, do not show another chat's latest run.",
       inputSchema: currentInputSchema,
       annotations: readonly,
       _meta: appMeta,
     },
     async ({ runId }) => {
-      const run = store.current(runId);
-      return toolResult({ run }, summarize(run));
+      const run = runId ? store.current(runId) : null;
+      return toolResult({ run, selectedRunId: runId ?? null }, summarize(run));
     },
   );
 

@@ -137,6 +137,20 @@ workspace-core bindings remain independent.
 Progress state is persisted by a Durable Object so separate ChatGPT tool calls
 share the same timeline across Worker isolate restarts.
 
+## Conversation-bound timeline UI
+
+The Durable Object can contain runs from multiple conversations. The UI must
+not interpret the latest globally updated run as the current conversation's run.
+After `progress.start`, open the UI with `progress.open({ runId })`, preserving
+that explicit selection for polling, manual refresh, and reconnect.
+Calling `progress.open` without `runId` deliberately yields an unselected view;
+`progress.current` without `runId` remains a legacy, global diagnostic read only.
+Existing runs are preserved without a storage migration.
+
+Timeline updates preserve existing event DOM nodes. New events are prepended
+without replacing expanded decision/reasoning `<details>` elements, so polling
+does not close an open disclosure.
+
 Progress uses the verified shared ASDK dependency when the Development Toolkit
 gateway can reach the Progress backend. A separate Progress App identity is not required
 for ordinary private Plugin creation. The release gate is instead:
