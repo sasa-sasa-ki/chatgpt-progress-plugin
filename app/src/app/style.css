@@ -417,3 +417,43 @@ h2 {
     transition: none;
   }
 }
+
+
+/* v0.3 live observations and v0.4 non-blocking instruction inbox */
+.activity-panel, .instruction-panel, .checkpoint-panel {
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--color-border-secondary, color-mix(in srgb, CanvasText 16%, transparent));
+  border-radius: 12px;
+}
+.activity-panel h2, .instruction-panel h2, .checkpoint-panel h2 { margin: 0; }
+#live-age, .muted, #instruction-feedback, #checkpoint-feedback {
+  color: var(--color-text-secondary, GrayText);
+  font-size: 12px;
+}
+.live-state, .live-process { margin: 0; font-size: 13px; line-height: 1.5; }
+.live-process { padding: 6px 9px; background: var(--color-background-secondary, transparent); border-radius: 7px; }
+#instruction-form { display: grid; gap: 9px; }
+#instruction-text {
+  font: inherit; width: 100%; max-width: 100%; min-height: 68px; resize: vertical;
+  padding: 10px; color: inherit;
+  background: var(--color-background-primary, Canvas);
+  border: 1px solid var(--color-border-secondary, GrayText); border-radius: 8px;
+}
+.form-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#instruction-submit, #checkpoint-save {
+  font: inherit; font-size: 12px; padding: 7px 11px; border-radius: 8px;
+  background: var(--color-background-secondary, Canvas);
+  color: inherit; border: 1px solid var(--color-border-secondary, GrayText);
+  cursor: pointer;
+}
+#instruction-submit:disabled, #checkpoint-save:disabled { cursor: not-allowed; opacity: 0.55; }
+.instructions { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.instruction { border: 1px solid var(--color-border-secondary, GrayText); border-radius: 8px; padding: 9px; }
+.instruction p { margin: 5px 0; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.instruction small { font-size: 11px; color: var(--color-text-secondary, GrayText); }
+.instruction-state { font-size: 11px; font-weight: 600; }
+.instruction-applied { color: var(--color-text-success, CanvasText); }
+.instruction-rejected { color: var(--color-text-danger, CanvasText); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

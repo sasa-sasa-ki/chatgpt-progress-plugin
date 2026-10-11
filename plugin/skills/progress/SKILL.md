@@ -152,3 +152,32 @@ Plugin. After meaningful external work, explicitly report a compact event.
 
 Progress is an observability side-channel, not a proxy. If it is unavailable,
 continue the user's primary task normally.
+
+
+## v0.3 live activity and v0.4 UI intervention
+
+The user can submit an additional instruction from the Progress App without
+using the ChatGPT stop button. The App saves the request to the durable inbox
+associated with the explicit `runId`; this is **not** an immediate platform
+interrupt or a new chat turn.
+
+- Call `progress.instructions({ runId })` at natural work boundaries, especially
+  after external tool/process completion and before starting the next phase.
+- For each `queued` item: inspect its exact text and call
+  `progress.instruction.ack({ runId, instructionId, status: "received" })`
+  when actually read. Adjust remaining work as appropriate without discarding
+  completed work. Only after the requested change is actually incorporated, use
+  `status: "applied"`; if not possible, use `status: "rejected"` with a concise reason.
+- Do not claim receipt or application before a successful acknowledgement.
+  The UI distinguishes queued / received / applied / rejected.
+- Keep the active chat proceeding normally; do not call a stop/cancel function
+  merely because an extra instruction arrives. Existing safety, platform and
+  authority rules still apply to instructions supplied through the App.
+- The user-facing UI can show activity from explicit Process/Progress events.
+  Absence of new events is an observation gap, **not proof of execution failure**.
+- Use `progress.checkpoint.save` at durable milestones, before risky changes,
+  or when interruption is likely. Include verified completed work, remaining
+  work, next concrete action and minimal return coordinates. For recovery use
+  `progress.checkpoint.list({ runId })` and reconcile with current actual state.
+- An App request does not cause the model to poll in mid-generation; the
+  assistant must fetch the inbox. Never promise hard real-time receipt.

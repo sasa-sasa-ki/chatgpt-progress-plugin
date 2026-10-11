@@ -16,11 +16,16 @@ import {
   processInputSchema,
   sourceInputSchema,
   startInputSchema,
+  instructionSubmitSchema,
+  instructionsSchema,
+  instructionAckSchema,
+  checkpointSaveSchema,
+  checkpointsSchema,
 } from "../shared/contracts.js";
 import type { ProgressRun } from "../shared/types.js";
 import { MemoryProgressStore, type ProgressStore } from "./store.js";
 
-const uiUri = "ui://progress/timeline-v2";
+const uiUri = "ui://progress/timeline-v3";
 
 const readonly = {
   readOnlyHint: true,
@@ -50,7 +55,7 @@ export function createProgressServer(
   const server = new McpServer({
     name: "chatgpt-progress",
     title: "Progress",
-    version: "0.2.7",
+    version: "0.4.0",
   });
 
   const appMeta = {
@@ -221,6 +226,76 @@ export function createProgressServer(
     async ({ limit }) => {
       const runs = store.list(limit);
       return toolResult({ runs }, `${runs.length} progress run(s)`);
+    },
+  );
+
+
+  registerAppTool(
+    server,
+    "progress.instruction.submit",
+    {
+      title: "Add instruction from Progress UI",
+      description: "Queue an additional instruction for the selected run without cancelling the ongoing conversation.",
+      inputSchema: instructionSubmitSchema,
+      _meta: { ui: { resourceUri: uiUri, visibility: ["app"] } },
+    },
+    async ({ runId, clientRequestId, text }) => {
+      const instruction = store.submitInstruction(runId, clientRequestId, text);
+      return toolResult({ instruction }, "Instruction queued; not yet received by the assistant.");
+    },
+  );
+
+  server.registerTool(
+    "progress.instructions",
+    {
+      title: "Read supplementary UI instructions",
+      description: "Read instructions queued by the user in Progress UI for this specific run. Call at natural tool boundaries during a long task.",
+      inputSchema: instructionsSchema,
+      annotations: readonly,
+    },
+    async ({ runId }) => {
+      const instructions = store.instructions(runId);
+      return toolResult({ instructions }, instructions.filter((item) => item.status === "queued").length + " queued instruction(s)");
+    },
+  );
+
+  server.registerTool(
+    "progress.instruction.ack",
+    {
+      title: "Acknowledge a UI instruction",
+      description: "Record when an instruction has actually been received, applied, or rejected. Never mark an instruction applied before executing it.",
+      inputSchema: instructionAckSchema,
+    },
+    async ({ runId, instructionId, status, note }) => {
+      const instruction = store.acknowledgeInstruction(runId, instructionId, status, note);
+      return toolResult({ instruction }, "Instruction " + status);
+    },
+  );
+
+  server.registerTool(
+    "progress.checkpoint.save",
+    {
+      title: "Save resumable checkpoint",
+      description: "Save a compact, explicit checkpoint for this run; include completed work, pending work, and exact next action.",
+      inputSchema: checkpointSaveSchema,
+    },
+    async ({ runId, ...input }) => {
+      const checkpoint = store.saveCheckpoint(runId, input);
+      return toolResult({ checkpoint }, "Checkpoint saved");
+    },
+  );
+
+  server.registerTool(
+    "progress.checkpoint.list",
+    {
+      title: "Read checkpoints",
+      description: "Retrieve checkpoints for an explicitly selected run to resume without mixing conversations.",
+      inputSchema: checkpointsSchema,
+      annotations: readonly,
+    },
+    async ({ runId }) => {
+      const checkpoints = store.checkpoints(runId);
+      return toolResult({ checkpoints }, checkpoints.length + " checkpoint(s)");
     },
   );
 

@@ -100,3 +100,51 @@ test("terminal run rejects ordinary append", () => {
     /terminal/,
   );
 });
+
+
+test("independent instruction inboxes persist and enforce acknowledgement order", () => {
+  const store = new MemoryProgressStore();
+  const a = store.start({ title: "chat-a" });
+  const b = store.start({ title: "chat-b" });
+  const requestId = crypto.randomUUID();
+  const item = store.submitInstruction(a.id, requestId, "Please prioritize the UI");
+  assert.equal(item.status, "queued");
+  assert.deepEqual(store.instructions(b.id), []);
+  assert.equal(store.submitInstruction(a.id, requestId, item.text).id, item.id);
+  assert.throws(() => store.submitInstruction(a.id, requestId, "conflicting"), /Conflicting/);
+  assert.throws(() => store.acknowledgeInstruction(b.id, item.id, "received"), /Unknown/);
+  assert.throws(() => store.acknowledgeInstruction(a.id, item.id, "applied"), /Invalid/);
+  assert.equal(store.acknowledgeInstruction(a.id, item.id, "received").status, "received");
+  assert.equal(store.acknowledgeInstruction(a.id, item.id, "applied", "Implemented").note, "Implemented");
+  assert.throws(() => store.acknowledgeInstruction(a.id, item.id, "rejected"), /Invalid/);
+
+  // Old production snapshots have neither the instructions nor checkpoints field.
+  const restored = new MemoryProgressStore(50, 500, store.snapshot());
+  assert.equal(restored.instructions(a.id)[0]?.status, "applied");
+  assert.deepEqual(restored.instructions(b.id), []);
+
+  store.finish(b.id, { status: "completed" });
+  assert.throws(() => store.submitInstruction(b.id, crypto.randomUUID(), "late"), /completed/);
+});
+
+test("checkpoint survives snapshot restore and remains scoped to its run", () => {
+  const store = new MemoryProgressStore();
+  const a = store.start({ title: "A" });
+  const b = store.start({ title: "B" });
+  const checkpoint = store.saveCheckpoint(a.id, {
+    summary: "Unit tests passed",
+    completed: ["TypeScript build"],
+    pending: ["Deploy Worker"],
+    nextAction: "Run targeted CI",
+    context: "Commit abc",
+  });
+  assert.equal(checkpoint.runId, a.id);
+  assert.deepEqual(store.checkpoints(b.id), []);
+  const restored = new MemoryProgressStore(50, 500, store.snapshot());
+  assert.deepEqual(restored.checkpoints(a.id), [checkpoint]);
+  assert.deepEqual(restored.checkpoints(b.id), []);
+  store.finish(a.id, { status: "cancelled" });
+  assert.throws(() => store.saveCheckpoint(a.id, {
+    summary: "late", completed: [], pending: [], nextAction: "none",
+  }), /completed/);
+});

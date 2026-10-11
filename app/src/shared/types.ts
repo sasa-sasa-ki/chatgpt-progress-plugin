@@ -73,4 +73,29 @@ export type ProgressRun = {
   updatedAt: string;
   finishedAt?: string;
   events: ProgressEvent[];
+  instructions?: ProgressInstruction[];
+  checkpoints?: ProgressCheckpoint[];
+};
+export type ProgressInstructionStatus = "queued" | "received" | "applied" | "rejected";
+
+export type ProgressInstruction = {
+  id: string;
+  runId: string;
+  clientRequestId: string;
+  text: string;
+  status: ProgressInstructionStatus;
+  createdAt: string;
+  updatedAt: string;
+  note?: string;
+};
+
+export type ProgressCheckpoint = {
+  id: string;
+  runId: string;
+  createdAt: string;
+  summary: string;
+  completed: string[];
+  pending: string[];
+  nextAction: string;
+  context?: string;
 };

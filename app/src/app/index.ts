@@ -6,11 +6,11 @@ import {
   type McpUiHostContext,
 } from "@modelcontextprotocol/ext-apps";
 import type { CallToolResult } from "@modelcontextprotocol/client";
-import type { ProgressEvent, ProgressRun } from "../shared/types.js";
+import type { ProgressEvent, ProgressRun, ProgressInstruction } from "../shared/types.js";
 import "./style.css";
 
 const app = new App(
-  { name: "Progress", version: "0.2.7" },
+  { name: "Progress", version: "0.4.0" },
   { availableDisplayModes: ["inline", "pip"] },
 );
 
@@ -27,6 +27,19 @@ const nextDecisionEl = document.getElementById("next-decision")!;
 const nextDecisionTextEl = document.getElementById("next-decision-text")!;
 const emptyEl = document.getElementById("empty")!;
 const refreshEl = document.getElementById("refresh") as HTMLButtonElement;
+const liveAgeEl = document.getElementById("live-age")!;
+const liveStateEl = document.getElementById("live-state")!;
+const liveProcessesEl = document.getElementById("live-processes")!;
+const instructionsEl = document.getElementById("instructions")!;
+const instructionFormEl = document.getElementById("instruction-form") as HTMLFormElement;
+const instructionTextEl = document.getElementById("instruction-text") as HTMLTextAreaElement;
+const instructionSubmitEl = document.getElementById("instruction-submit") as HTMLButtonElement;
+const instructionFeedbackEl = document.getElementById("instruction-feedback")!;
+const checkpointEl = document.getElementById("checkpoint-current")!;
+const checkpointSaveEl = document.getElementById("checkpoint-save") as HTMLButtonElement;
+const checkpointFeedbackEl = document.getElementById("checkpoint-feedback")!;
+let visibleRun: ProgressRun | null = null;
+let retryInstruction: { runId: string; text: string; clientRequestId: string } | null = null;
 
 let pinnedRunId: string | undefined;
 let pollHandle: number | undefined;
@@ -202,6 +215,9 @@ function renderApps(run: ProgressRun): void {
 }
 
 function render(run: ProgressRun | null): void {
+  visibleRun = run;
+  renderLive();
+  renderInstructions(run);
   if (!run) {
     titleEl.textContent = "現在の作業";
     statusEl.textContent = "idle";
@@ -384,6 +400,145 @@ function render(run: ProgressRun | null): void {
   eventsEl.prepend(fragment);
 }
 
+
+const instructionLabels: Record<ProgressInstruction["status"], string> = {
+  queued: "送信済み・未受信",
+  received: "受信済み・未適用",
+  applied: "適用済み",
+  rejected: "対応不可",
+};
+
+function ageLabel(iso: string): string {
+  const age = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (age < 60) return age + "秒前";
+  if (age < 3600) return Math.floor(age / 60) + "分前";
+  return Math.floor(age / 3600) + "時間前";
+}
+
+function renderLive(): void {
+  const run = visibleRun;
+  if (!run) {
+    liveAgeEl.textContent = "記録なし";
+    liveStateEl.textContent = "このチャットの作業はまだ選択されていません。";
+    liveProcessesEl.replaceChildren();
+    return;
+  }
+  const lastEvent = run.events.at(-1);
+  const lastObservedAt = lastEvent?.timestamp ?? run.startedAt;
+  const seconds = (Date.now() - new Date(lastObservedAt).getTime()) / 1000;
+  liveAgeEl.textContent = "最終活動 " + ageLabel(lastObservedAt);
+  const ongoing = new Map<string, ProgressEvent>();
+  for (const event of run.events) {
+    if (event.process) ongoing.set(event.process.requestId, event);
+  }
+  const active = [...ongoing.values()].filter((event) => event.process?.status === "running");
+  liveStateEl.textContent = run.status !== "running"
+    ? "作業状態: " + run.status
+    : seconds >= 90
+      ? "90秒以上、新たな活動記録がありません。実処理の停止を意味しません。"
+      : "現在の工程: " + run.phase + " (" + run.percent + "%)";
+  const fragment = document.createDocumentFragment();
+  for (const event of active.slice(-4)) {
+    const node = document.createElement("p");
+    node.className = "live-process";
+    node.textContent = (event.process?.command ?? "処理") + " · 実行中 / 最終報告 " + ageLabel(event.timestamp);
+    fragment.append(node);
+  }
+  if (active.length === 0) {
+    const node = document.createElement("p");
+    node.className = "muted";
+    node.textContent = "実行中として報告された外部処理はありません。";
+    fragment.append(node);
+  }
+  liveProcessesEl.replaceChildren(fragment);
+}
+
+function renderInstructions(run: ProgressRun | null): void {
+  instructionTextEl.disabled = !run || run.status !== "running";
+  instructionSubmitEl.disabled = !run || run.status !== "running";
+  checkpointSaveEl.disabled = !run || run.status !== "running";
+  const fragment = document.createDocumentFragment();
+  for (const instruction of [...(run?.instructions ?? [])].reverse().slice(0, 20)) {
+    const item = document.createElement("li");
+    item.className = "instruction";
+    const state = document.createElement("span");
+    state.className = "instruction-state instruction-" + instruction.status;
+    state.textContent = instructionLabels[instruction.status];
+    const text = document.createElement("p");
+    text.textContent = instruction.text;
+    item.append(state, text);
+    if (instruction.note) {
+      const note = document.createElement("small");
+      note.textContent = instruction.note;
+      item.append(note);
+    }
+    fragment.append(item);
+  }
+  instructionsEl.replaceChildren(fragment);
+  const latest = run?.checkpoints?.at(-1);
+  checkpointEl.textContent = latest
+    ? latest.summary + " / 次: " + latest.nextAction + " (" + ageLabel(latest.createdAt) + ")"
+    : "まだ保存されていません。";
+}
+
+async function submitInstruction(event: SubmitEvent): Promise<void> {
+  event.preventDefault();
+  const runId = pinnedRunId;
+  const text = instructionTextEl.value.trim();
+  if (!runId || !text || visibleRun?.status !== "running") return;
+  const request = retryInstruction?.runId === runId && retryInstruction.text === text
+    ? retryInstruction
+    : { runId, text, clientRequestId: crypto.randomUUID() };
+  retryInstruction = request;
+  instructionSubmitEl.disabled = true;
+  instructionFeedbackEl.textContent = "送信中…";
+  try {
+    const response = await app.callServerTool({
+      name: "progress.instruction.submit",
+      arguments: request,
+    });
+    if (response.isError) throw new Error("Instruction was not accepted");
+    if (pinnedRunId !== runId) return;
+    retryInstruction = null;
+    instructionTextEl.value = "";
+    instructionFeedbackEl.textContent = "指示を保存しました。AIの受信待ちです。";
+    await refresh();
+  } catch (error) {
+    instructionFeedbackEl.textContent = "送信を確認できません。再試行できます。";
+    console.warn("Instruction submission failed", error);
+  } finally {
+    instructionSubmitEl.disabled = !visibleRun || visibleRun.status !== "running";
+  }
+}
+
+async function saveCheckpoint(): Promise<void> {
+  const run = visibleRun;
+  if (!run || run.id !== pinnedRunId || run.status !== "running") return;
+  checkpointSaveEl.disabled = true;
+  checkpointFeedbackEl.textContent = "保存中…";
+  try {
+    const result = await app.callServerTool({
+      name: "progress.checkpoint.save",
+      arguments: {
+        runId: run.id,
+        summary: run.phase + " / " + run.percent + "%",
+        completed: run.events.slice(-6).map((event) => event.summary),
+        pending: run.next ? [run.next] : [],
+        nextAction: run.next ?? "次の具体的な作業を再確認する",
+        context: "Progress UIの観測情報から保存。再開時は実際の作業・Git状態を再照合すること。",
+      },
+    });
+    if (result.isError) throw new Error("Checkpoint not saved");
+    checkpointFeedbackEl.textContent = "チェックポイントを保存しました。";
+    await refresh();
+  } catch (error) {
+    checkpointFeedbackEl.textContent = "保存できませんでした。";
+    console.warn("Checkpoint save failed", error);
+  } finally {
+    checkpointSaveEl.disabled = !visibleRun || visibleRun.status !== "running";
+  }
+}
+
 type RefreshOptions = {
   manual?: boolean;
 };
@@ -487,6 +642,9 @@ app.onteardown = async () => {
   return {};
 };
 
+instructionFormEl.addEventListener("submit", (event) => { void submitInstruction(event); });
+checkpointSaveEl.addEventListener("click", () => { void saveCheckpoint(); });
+
 refreshEl.addEventListener("click", () => {
   void refresh({ manual: true });
 });
@@ -512,6 +670,7 @@ async function start(): Promise<void> {
   await requestPreferredDisplayMode(context);
   await refresh();
   pollHandle = window.setInterval(() => {
+    renderLive();
     void refresh();
   }, 2000);
 }

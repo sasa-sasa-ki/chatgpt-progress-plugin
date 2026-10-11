@@ -20,21 +20,26 @@ const durableObjectName = "global";
  * on a Worker isolate remaining warm.
  */
 export class ProgressDurableObject {
+  // Serialize read/modify/write cycles so concurrent UI submissions and model
+  // acknowledgements cannot overwrite each other's Durable Object snapshots.
+  #pending: Promise<void> = Promise.resolve();
+
   constructor(private readonly state: DurableObjectState) {}
 
-  async fetch(request: Request): Promise<Response> {
-    const snapshot =
-      (await this.state.storage.get<ProgressRun[]>(stateKey)) ?? [];
-    const store = new MemoryProgressStore(50, 500, snapshot);
-    const handler = createMcpHandler(() =>
-      createProgressServer(store, uiHtml),
-    );
-
-    try {
-      return await handler.fetch(request);
-    } finally {
-      await this.state.storage.put(stateKey, store.snapshot());
-    }
+  fetch(request: Request): Promise<Response> {
+    const operation = this.#pending.then(async () => {
+      const snapshot =
+        (await this.state.storage.get<ProgressRun[]>(stateKey)) ?? [];
+      const store = new MemoryProgressStore(50, 500, snapshot);
+      const handler = createMcpHandler(() => createProgressServer(store, uiHtml));
+      try {
+        return await handler.fetch(request);
+      } finally {
+        await this.state.storage.put(stateKey, store.snapshot());
+      }
+    });
+    this.#pending = operation.then(() => {}, () => {});
+    return operation;
   }
 }
 

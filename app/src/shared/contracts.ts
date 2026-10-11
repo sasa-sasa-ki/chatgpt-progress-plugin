@@ -97,3 +97,26 @@ export const finishInputSchema = z.object({
   percent: percent.optional(),
   next: text.optional(),
 });
+export const instructionSubmitSchema = z.object({
+  runId: z.string().uuid(),
+  clientRequestId: z.string().uuid(),
+  text: z.string().trim().min(1).max(4000),
+});
+export const instructionsSchema = z.object({
+  runId: z.string().uuid(),
+});
+export const instructionAckSchema = z.object({
+  runId: z.string().uuid(),
+  instructionId: z.string().uuid(),
+  status: z.enum(["received", "applied", "rejected"]),
+  note: detailText.optional(),
+});
+export const checkpointSaveSchema = z.object({
+  runId: z.string().uuid(),
+  summary: text,
+  completed: z.array(text).max(30).default([]),
+  pending: z.array(text).max(30).default([]),
+  nextAction: text,
+  context: detailText.optional(),
+});
+export const checkpointsSchema = z.object({ runId: z.string().uuid() });

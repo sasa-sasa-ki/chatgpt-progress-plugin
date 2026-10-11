@@ -40,6 +40,32 @@
         <p id="next" class="next">Progress run が開始されるとここに表示されます。</p>
       </section>
 
+      <section class="activity-panel" aria-label="現在の活動">
+        <div class="section-title"><h2>ライブ状況</h2><span id="live-age">記録なし</span></div>
+        <p id="live-state" class="live-state">現在の活動を確認しています。</p>
+        <div id="live-processes" class="live-processes"></div>
+      </section>
+
+      <section class="instruction-panel" aria-label="追加指示">
+        <h2>追加指示</h2>
+        <p class="muted">チャットを停止せずに指示を追加できます。AIが次に確認するまで送信待ちとなります。</p>
+        <form id="instruction-form">
+          <label for="instruction-text" class="visually-hidden">追加指示の内容</label>
+          <textarea id="instruction-text" rows="3" maxlength="4000" placeholder="進行中の作業への追加指示を入力"></textarea>
+          <div class="form-actions">
+            <button type="submit" id="instruction-submit">指示を送る</button>
+            <span id="instruction-feedback" role="status"></span>
+          </div>
+        </form>
+        <ol id="instructions" class="instructions"></ol>
+      </section>
+
+      <section class="checkpoint-panel" aria-label="再開点">
+        <div class="section-title"><h2>チェックポイント</h2><button id="checkpoint-save" type="button">現在位置を保存</button></div>
+        <p id="checkpoint-current" class="muted">まだ保存されていません。</p>
+        <span id="checkpoint-feedback" role="status"></span>
+      </section>
+
       <section>
         <div class="section-title">
           <h2>Timeline</h2>
