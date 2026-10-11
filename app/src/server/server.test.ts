@@ -129,3 +129,40 @@ test("Only progress.open mounts the widget; UI-only helpers remain callable with
   assert.equal(submitted.isError, undefined);
   assert.equal(store.instructions(running.id)[0]?.text, "Continue with tests");
 });
+
+test("Repeated UI submission with same clientRequestId is idempotent across reconnect", async (t) => {
+  const store = new MemoryProgressStore();
+  const server = createProgressServer(store);
+  const client = new Client({ name: "progress-intervention-retry-test", version: "1.0.0" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  t.after(async () => { await client.close(); await server.close(); });
+
+  const runA = store.start({ title: "Active Chat" });
+  const runB = store.start({ title: "Unrelated Chat" });
+  const request = { runId: runA.id, clientRequestId: crypto.randomUUID(), text: "Pause after this file" };
+  const first = await client.callTool({ name: "progress.instruction.submit", arguments: request });
+  const second = await client.callTool({ name: "progress.instruction.submit", arguments: request });
+  assert.equal(first.isError, undefined);
+  assert.equal(second.isError, undefined);
+  assert.deepEqual(first.structuredContent, second.structuredContent);
+  assert.equal(store.instructions(runA.id).length, 1);
+  assert.deepEqual(store.instructions(runB.id), []);
+
+  const persisted = await client.callTool({ name: "progress.current", arguments: { runId: runA.id } });
+  const saved = contentOf(persisted)?.run?.instructions?.[0];
+  assert.equal(saved?.clientRequestId, request.clientRequestId);
+  assert.equal(saved?.text, request.text);
+
+  store.finish(runA.id, { status: "completed" });
+  // A retry after the run finishes must resolve the existing request, not create another.
+  const lateRetry = await client.callTool({ name: "progress.instruction.submit", arguments: request });
+  assert.equal(lateRetry.isError, undefined);
+  assert.equal(store.instructions(runA.id).length, 1);
+  const newRequest = await client.callTool({
+    name: "progress.instruction.submit",
+    arguments: { ...request, clientRequestId: crypto.randomUUID() },
+  });
+  assert.equal(newRequest.isError, true);
+});

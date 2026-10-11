@@ -75,6 +75,14 @@ npm run check:plugin -- --release
 A separate Progress-specific ASDK identity is not required for the ordinary private
 Plugin workflow.
 
+## v0.5 UI intervention reliability
+
+- Verified server instruction IDs and saved-state readback before confirming UI submission.
+- Retry uncertain submissions with the same clientRequestId, preserving typed text.
+- Separate queued/received counters and distinguish a stale observation from an execution failure.
+- Prevent duplicate UI submit while in-flight; Ctrl+Enter / Cmd+Enter sends.
+- See [v0.5 notes](docs/v0.5.md) for verification and limitations.
+
 ## Next gate
 
 1. validate the merged Progress source locally

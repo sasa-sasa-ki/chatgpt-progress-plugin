@@ -10,7 +10,7 @@ import type { ProgressEvent, ProgressRun, ProgressInstruction } from "../shared/
 import "./style.css";
 
 const app = new App(
-  { name: "Progress", version: "0.4.0" },
+  { name: "Progress", version: "0.5.0" },
   { availableDisplayModes: ["inline", "pip"] },
 );
 
@@ -31,6 +31,7 @@ const liveAgeEl = document.getElementById("live-age")!;
 const liveStateEl = document.getElementById("live-state")!;
 const liveProcessesEl = document.getElementById("live-processes")!;
 const instructionsEl = document.getElementById("instructions")!;
+const instructionSummaryEl = document.getElementById("instruction-summary")!;
 const instructionFormEl = document.getElementById("instruction-form") as HTMLFormElement;
 const instructionTextEl = document.getElementById("instruction-text") as HTMLTextAreaElement;
 const instructionSubmitEl = document.getElementById("instruction-submit") as HTMLButtonElement;
@@ -39,7 +40,9 @@ const checkpointEl = document.getElementById("checkpoint-current")!;
 const checkpointSaveEl = document.getElementById("checkpoint-save") as HTMLButtonElement;
 const checkpointFeedbackEl = document.getElementById("checkpoint-feedback")!;
 let visibleRun: ProgressRun | null = null;
-let retryInstruction: { runId: string; text: string; clientRequestId: string } | null = null;
+type InstructionRequest = { runId: string; text: string; clientRequestId: string };
+let retryInstruction: InstructionRequest | null = null;
+let instructionInFlight = false;
 
 let pinnedRunId: string | undefined;
 let pollHandle: number | undefined;
@@ -463,7 +466,7 @@ function renderInstructions(run: ProgressRun | null): void {
   instructionTextEl.placeholder = acceptsInstruction
     ? "進行中の作業への追加指示を入力"
     : "ここに下書きできます。送信には進行中のProgress runが必要です";
-  instructionSubmitEl.disabled = !acceptsInstruction;
+  instructionSubmitEl.disabled = !acceptsInstruction || instructionInFlight;
   checkpointSaveEl.disabled = !acceptsInstruction;
   if (!acceptsInstruction) {
     instructionFeedbackEl.textContent = run
@@ -472,8 +475,18 @@ function renderInstructions(run: ProgressRun | null): void {
   } else if (instructionFeedbackEl.textContent.startsWith("進捗が未選択") || instructionFeedbackEl.textContent.startsWith("この進捗は終了")) {
     instructionFeedbackEl.textContent = "";
   }
+  const allInstructions = run?.instructions ?? [];
+  const queued = allInstructions.filter((item) => item.status === "queued");
+  const received = allInstructions.filter((item) => item.status === "received");
+  const oldestPending = queued[0];
+  instructionSummaryEl.textContent = queued.length === 0 && received.length === 0
+    ? "対応待ちの追加指示はありません。"
+    : `AI確認待ち ${queued.length}件 · 適用待ち ${received.length}件` +
+      (oldestPending && Date.now() - new Date(oldestPending.createdAt).getTime() >= 5 * 60_000
+        ? " · 確認待ちが5分以上続いています。処理中の作業が中断されたとは限りません。"
+        : "");
   const fragment = document.createDocumentFragment();
-  for (const instruction of [...(run?.instructions ?? [])].reverse().slice(0, 20)) {
+  for (const instruction of [...allInstructions].reverse().slice(0, 20)) {
     const item = document.createElement("li");
     item.className = "instruction";
     const state = document.createElement("span");
@@ -496,34 +509,71 @@ function renderInstructions(run: ProgressRun | null): void {
     : "まだ保存されていません。";
 }
 
+// Verify that a request reached the durable inbox before clearing the draft.
+// The same clientRequestId is reused on retry to avoid creating duplicates.
+async function findSavedInstruction(request: InstructionRequest): Promise<boolean> {
+  const result = await app.callServerTool({
+    name: "progress.current",
+    arguments: { runId: request.runId },
+  });
+  if (result.isError) return false;
+  const run = extractRun(result);
+  if (run?.id !== request.runId) return false;
+  if (pinnedRunId === request.runId) render(run);
+  return Boolean(run.instructions?.some((item) =>
+    item.runId === request.runId && item.clientRequestId === request.clientRequestId && item.text === request.text));
+}
+
 async function submitInstruction(event: SubmitEvent): Promise<void> {
   event.preventDefault();
+  if (instructionInFlight) return;
   const runId = pinnedRunId;
   const text = instructionTextEl.value.trim();
-  if (!runId || !text || visibleRun?.status !== "running") return;
+  if (!runId || !text || visibleRun?.id !== runId || visibleRun.status !== "running") return;
   const request = retryInstruction?.runId === runId && retryInstruction.text === text
     ? retryInstruction
     : { runId, text, clientRequestId: crypto.randomUUID() };
   retryInstruction = request;
+  instructionInFlight = true;
   instructionSubmitEl.disabled = true;
   instructionFeedbackEl.textContent = "送信中…";
+  let persisted = false;
   try {
     const response = await app.callServerTool({
       name: "progress.instruction.submit",
       arguments: request,
     });
-    if (response.isError) throw new Error("Instruction was not accepted");
-    if (pinnedRunId !== runId) return;
-    retryInstruction = null;
-    instructionTextEl.value = "";
-    instructionFeedbackEl.textContent = "指示を保存しました。AIの受信待ちです。";
-    await refresh();
+    const item = (response.structuredContent as { instruction?: ProgressInstruction } | undefined)?.instruction;
+    persisted = !response.isError &&
+      item?.runId === runId &&
+      item?.clientRequestId === request.clientRequestId &&
+      item?.text === text;
+    if (!persisted) persisted = await findSavedInstruction(request);
   } catch (error) {
-    instructionFeedbackEl.textContent = "送信を確認できません。再試行できます。";
-    console.warn("Instruction submission failed", error);
+    console.warn("Instruction submission could not be confirmed", error);
+    // A timeout can occur after the server has already persisted the request.
+    try {
+      persisted = await findSavedInstruction(request);
+    } catch (readError) {
+      console.warn("Instruction readback failed", readError);
+    }
   } finally {
-    instructionSubmitEl.disabled = !visibleRun || visibleRun.status !== "running";
+    instructionInFlight = false;
   }
+
+  if (pinnedRunId !== runId) {
+    // The user moved to another chat; do not clear its draft or status.
+    return;
+  }
+  if (persisted) {
+    retryInstruction = null;
+    if (instructionTextEl.value.trim() === text) instructionTextEl.value = "";
+    instructionFeedbackEl.textContent = "保存を確認しました。AIの受信待ちです。";
+    void refresh();
+  } else {
+    instructionFeedbackEl.textContent = "送信を確認できません。入力は保持しました。同じ指示IDで再試行できます。";
+  }
+  renderInstructions(visibleRun);
 }
 
 async function saveCheckpoint(): Promise<void> {
@@ -577,6 +627,7 @@ async function refresh(options: RefreshOptions = {}): Promise<void> {
       arguments: { runId },
     });
     const run = extractRun(result);
+    if (result.isError || !run || run.id !== runId) throw new Error("Progress current readback failed");
     const recoveredFailures = markHeartbeatSuccess();
 
     if (runId === pinnedRunId && sequence >= lastAppliedRefreshSequence && run?.id === runId) {
@@ -633,7 +684,7 @@ async function requestPreferredDisplayMode(
 }
 
 app.ontoolresult = (result) => {
-  markHeartbeatSuccess();
+  if (!result.isError) markHeartbeatSuccess();
   const data = result.structuredContent as {
     run?: ProgressRun | null;
     selectedRunId?: string | null;
@@ -658,6 +709,12 @@ app.onteardown = async () => {
 };
 
 instructionFormEl.addEventListener("submit", (event) => { void submitInstruction(event); });
+instructionTextEl.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+    event.preventDefault();
+    instructionFormEl.requestSubmit();
+  }
+});
 checkpointSaveEl.addEventListener("click", () => { void saveCheckpoint(); });
 
 refreshEl.addEventListener("click", () => {

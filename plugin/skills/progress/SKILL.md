@@ -154,7 +154,7 @@ Progress is an observability side-channel, not a proxy. If it is unavailable,
 continue the user's primary task normally.
 
 
-## v0.3 live activity and v0.4 UI intervention
+## v0.3 / v0.4 / v0.5 live activity and UI intervention
 
 The user can submit an additional instruction from the Progress App without
 using the ChatGPT stop button. The App saves the request to the durable inbox
@@ -181,3 +181,11 @@ interrupt or a new chat turn.
   `progress.checkpoint.list({ runId })` and reconcile with current actual state.
 - An App request does not cause the model to poll in mid-generation; the
   assistant must fetch the inbox. Never promise hard real-time receipt.
+
+### v0.5 delivery semantics
+
+- On every natural task boundary, read `progress.instructions({ runId })` for this conversation's explicitly bound run. Do not select globally latest progress data.
+- The UI may retry uncertain submissions using an identical `clientRequestId`; treat the persisted instruction ID as the unique item. Never double-apply an instruction because it was retransmitted.
+- `queued` means stored but not yet fetched. `received` means the assistant acknowledged reading it, not applying it. `applied` requires the requested action to have actually been incorporated.
+- UI may show outstanding instruction counts and an aging indicator; this does not prove the assistant is blocked or that an underlying process has failed.
+- The UI cannot synchronously interrupt a model generation. Poll at phase transitions and external tool-result boundaries to keep intervention latency reasonable.

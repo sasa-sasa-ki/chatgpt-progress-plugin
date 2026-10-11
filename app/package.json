@@ -1,6 +1,6 @@
 {
   "name": "@sasanoha/progress-app",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "MCP App backend and thread UI for ChatGPT Progress Plugin.",
   "type": "module",
