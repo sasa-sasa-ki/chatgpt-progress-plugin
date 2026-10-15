@@ -20,22 +20,41 @@ const durableObjectName = "global";
  * on a Worker isolate remaining warm.
  */
 export class ProgressDurableObject {
-  // Serialize read/modify/write cycles so concurrent UI submissions and model
-  // acknowledgements cannot overwrite each other's Durable Object snapshots.
+  // Read/modify/write must be serialized across simultaneous MCP requests.
   #pending: Promise<void> = Promise.resolve();
+  #store: MemoryProgressStore | undefined;
 
   constructor(private readonly state: DurableObjectState) {}
 
+  async #loadStore(): Promise<MemoryProgressStore> {
+    if (!this.#store) {
+      const snapshot = (await this.state.storage.get<ProgressRun[]>(stateKey)) ?? [];
+      this.#store = new MemoryProgressStore(50, 500, snapshot);
+    }
+    return this.#store;
+  }
+
   fetch(request: Request): Promise<Response> {
     const operation = this.#pending.then(async () => {
-      const snapshot =
-        (await this.state.storage.get<ProgressRun[]>(stateKey)) ?? [];
-      const store = new MemoryProgressStore(50, 500, snapshot);
+      // The same DO instance can serve subsequent reads without storage I/O.
+      // A restarted instance restores its last committed snapshot as before.
+      const store = await this.#loadStore();
       const handler = createMcpHandler(() => createProgressServer(store, uiHtml));
       try {
         return await handler.fetch(request);
       } finally {
-        await this.state.storage.put(stateKey, store.snapshot());
+        // progress.current, progress.open, MCP initialization, and duplicate
+        // mutation requests no longer produce a billed storage write.
+        if (store.hasChanges) {
+          try {
+            await this.state.storage.put(stateKey, store.snapshot());
+            store.markPersisted();
+          } catch (error) {
+            // Never serve uncommitted in-memory state after a failed write.
+            this.#store = undefined;
+            throw error;
+          }
+        }
       }
     });
     this.#pending = operation.then(() => {}, () => {});

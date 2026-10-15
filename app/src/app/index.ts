@@ -8,6 +8,7 @@ import {
 import type { CallToolResult } from "@modelcontextprotocol/client";
 import type { ProgressEvent, ProgressRun, ProgressInstruction } from "../shared/types.js";
 import { diagnoseProgress } from "../shared/diagnostics.js";
+import { progressPollDelayMs } from "../shared/polling.js";
 import "./style.css";
 
 const app = new App(
@@ -52,6 +53,8 @@ let instructionInFlight = false;
 
 let pinnedRunId: string | undefined;
 let pollHandle: number | undefined;
+let uiClockHandle: number | undefined;
+let lastObservedChangeAt = Date.now();
 let renderedRunId: string | undefined;
 let lastRenderedUpdatedAt: string | undefined;
 let knownEventIds = new Set<string>();
@@ -237,6 +240,9 @@ function render(run: ProgressRun | null): void {
   }
 
   const firstRenderForRun = renderedRunId !== run.id;
+  if (firstRenderForRun || lastRenderedUpdatedAt !== run.updatedAt) {
+    lastObservedChangeAt = Date.now();
+  }
   if (firstRenderForRun) {
     renderedRunId = run.id;
     eventsEl.replaceChildren();
@@ -601,6 +607,26 @@ type RefreshOptions = {
   manual?: boolean;
 };
 
+/** 一度に一つだけ予約し、画面非表示・完了時には自動照会を停止する。 */
+function scheduleNextRefresh(): void {
+  if (pollHandle !== undefined) window.clearTimeout(pollHandle);
+  pollHandle = undefined;
+  if (refreshInFlight) return;
+
+  const delayMs = progressPollDelayMs({
+    visible: !document.hidden,
+    selected: Boolean(pinnedRunId),
+    running: visibleRun?.status === "running",
+    unchangedMs: Math.max(0, Date.now() - lastObservedChangeAt),
+    failures: consecutiveHeartbeatFailures,
+  });
+  if (delayMs === null) return;
+  pollHandle = window.setTimeout(() => {
+    pollHandle = undefined;
+    void refresh();
+  }, delayMs);
+}
+
 async function refresh(options: RefreshOptions = {}): Promise<void> {
   const runId = pinnedRunId;
   if (!runId || refreshInFlight) return;
@@ -655,6 +681,7 @@ async function refresh(options: RefreshOptions = {}): Promise<void> {
     if (deadlineHandle !== undefined) window.clearTimeout(deadlineHandle);
     refreshInFlight = false;
     renderLive();
+    scheduleNextRefresh();
     if (manual) {
       refreshEl.disabled = false;
       diagnosticRecheckEl.disabled = false;
@@ -693,16 +720,21 @@ app.ontoolresult = (result) => {
     pinnedRunId = data.selectedRunId ?? undefined;
     lastAppliedRefreshSequence = ++refreshSequence;
     render(data.run?.id === pinnedRunId ? (data.run ?? null) : null);
+    scheduleNextRefresh();
     return;
   }
 
   const run = extractRun(result);
-  if (run && run.id === pinnedRunId) render(run);
+  if (run && run.id === pinnedRunId) {
+    render(run);
+    scheduleNextRefresh();
+  }
 };
 app.onhostcontextchanged = applyHostContext;
 app.onerror = console.error;
 app.onteardown = async () => {
-  if (pollHandle !== undefined) window.clearInterval(pollHandle);
+  if (pollHandle !== undefined) window.clearTimeout(pollHandle);
+  if (uiClockHandle !== undefined) window.clearInterval(uiClockHandle);
   return {};
 };
 
@@ -720,6 +752,14 @@ refreshEl.addEventListener("click", () => {
 });
 diagnosticRecheckEl.addEventListener("click", () => {
   void refresh({ manual: true });
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    scheduleNextRefresh();
+  } else {
+    void refresh();
+  }
 });
 
 window.addEventListener("offline", () => {
@@ -743,10 +783,9 @@ async function start(): Promise<void> {
   if (context) applyHostContext(context);
   await requestPreferredDisplayMode(context);
   await refresh();
-  pollHandle = window.setInterval(() => {
-    renderLive();
-    void refresh();
-  }, 2000);
+  // 時計の表示だけはローカル更新。ネットワーク照会と切り離す。
+  uiClockHandle = window.setInterval(renderLive, 2000);
+  scheduleNextRefresh();
 }
 
 start().catch((error) => {

@@ -174,3 +174,53 @@ test("UI intervention can rebaseline progress down or up without erasing prior m
   assert.equal(increased.next, "Finish the remaining tests");
   assert.equal(store.current(run.id)?.events[1]?.summary, "Expanded scope after user instruction");
 });
+
+
+test("read-only operations never mark restored state for persistence", () => {
+  const original = new MemoryProgressStore();
+  const run = original.start({ title: "Read-only" });
+  original.markPersisted();
+  const restored = new MemoryProgressStore(50, 500, original.snapshot());
+  assert.equal(restored.hasChanges, false);
+
+  assert.equal(restored.current(run.id)?.id, run.id);
+  assert.equal(restored.list().length, 1);
+  assert.deepEqual(restored.instructions(run.id), []);
+  assert.deepEqual(restored.checkpoints(run.id), []);
+  restored.snapshot();
+  assert.equal(restored.hasChanges, false);
+});
+
+test("state is persisted only after mutation and duplicate requests stay clean", () => {
+  const store = new MemoryProgressStore();
+  const run = store.start({ title: "Persist when changed" });
+  assert.equal(store.hasChanges, true);
+  store.markPersisted();
+  assert.equal(store.hasChanges, false);
+  store.append(run.id, { kind: "action", summary: "Changed" });
+  assert.equal(store.hasChanges, true);
+  store.markPersisted();
+
+  const item = store.submitInstruction(run.id, "stable-id", "Review UI");
+  assert.equal(store.hasChanges, true);
+  store.markPersisted();
+  assert.equal(store.submitInstruction(run.id, "stable-id", "Review UI").id, item.id);
+  assert.equal(store.hasChanges, false);
+
+  store.acknowledgeInstruction(run.id, item.id, "received");
+  assert.equal(store.hasChanges, true);
+  store.markPersisted();
+  store.acknowledgeInstruction(run.id, item.id, "received");
+  assert.equal(store.hasChanges, false);
+
+  store.saveCheckpoint(run.id, { summary: "Stable", completed: [], pending: [], nextAction: "Continue" });
+  assert.equal(store.hasChanges, true);
+  store.markPersisted();
+  store.finish(run.id, { status: "completed" });
+  assert.equal(store.hasChanges, true);
+  store.markPersisted();
+  store.finish(run.id, { status: "completed" });
+  assert.equal(store.hasChanges, false);
+  assert.throws(() => store.append(run.id, { kind: "finding", summary: "late" }));
+  assert.equal(store.hasChanges, false);
+});

@@ -57,6 +57,16 @@ const copy = (run: ProgressRun): ProgressRun => structuredClone(run);
 
 export class MemoryProgressStore implements ProgressStore {
   readonly #runs = new Map<string, ProgressRun>();
+  #dirty = false;
+
+  /** 永続化対象の変更が発生した場合だけ true。 */
+  get hasChanges(): boolean {
+    return this.#dirty;
+  }
+
+  markPersisted(): void {
+    this.#dirty = false;
+  }
 
   constructor(
     private readonly maxRuns = 50,
@@ -136,6 +146,7 @@ export class MemoryProgressStore implements ProgressStore {
     if (input.next !== undefined) run.next = input.next;
     if (input.status !== undefined) run.status = input.status;
     run.updatedAt = timestamp;
+    this.#dirty = true;
 
     return copy(run);
   }
@@ -206,6 +217,7 @@ export class MemoryProgressStore implements ProgressStore {
     }
     run.instructions.push(item);
     run.updatedAt = now;
+    this.#dirty = true;
     return structuredClone(item);
   }
 
@@ -227,6 +239,7 @@ export class MemoryProgressStore implements ProgressStore {
     item.note = note;
     item.updatedAt = new Date().toISOString();
     run.updatedAt = item.updatedAt;
+    this.#dirty = true;
     return structuredClone(item);
   }
 
@@ -245,6 +258,7 @@ export class MemoryProgressStore implements ProgressStore {
     run.checkpoints.push(checkpoint);
     if (run.checkpoints.length > 20) run.checkpoints.splice(0, run.checkpoints.length - 20);
     run.updatedAt = checkpoint.createdAt;
+    this.#dirty = true;
     return structuredClone(checkpoint);
   }
 
@@ -271,5 +285,6 @@ export class MemoryProgressStore implements ProgressStore {
       .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
       .slice(0, this.#runs.size - this.maxRuns);
     for (const run of remove) this.#runs.delete(run.id);
+    if (remove.length > 0) this.#dirty = true;
   }
 }
