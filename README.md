@@ -92,3 +92,9 @@ Plugin workflow.
 5. commit and push the Progress implementation
 6. create/update the USER / PRIVATE Plugin through Plugin Creator
 7. verify Web/GitHub/Workspace/process events and Timeline behavior in a fresh normal Chat
+
+## v0.6.1 — 会話右側Trayと省通信
+
+Visual Inspector v0.3.7で実機成功したThread方式に合わせ、`progress.open`のUI resourceを`ui://progress/tray-v0.6.1.html`へ更新し、`fullscreen`専用を宣言。右側への実際の配置はChatGPTホスト依存で、Progressの実機試験は別途必要。
+
+Developer mode/狭いパネルのレイアウトを補強し、既定の自動更新は省通信（15秒/60秒/180秒）に変更。必要時だけ「高応答」（5秒/15秒/60秒）へ切替可能。追加指示・手動更新・checkpointは維持し、DO既存データ構造や保存条件は不変更。詳細：[v0.6.1設計・回帰](docs/v0.6.1.md)。

@@ -111,7 +111,7 @@ test("Only progress.open mounts the widget; UI-only helpers remain callable with
 
   const tools = (await client.listTools()).tools;
   const open = tools.find((tool) => tool.name === "progress.open");
-  assert.equal((open?._meta as { ui?: { resourceUri?: string } })?.ui?.resourceUri, "ui://progress/timeline-v3");
+  assert.equal((open?._meta as { ui?: { resourceUri?: string } })?.ui?.resourceUri, "ui://progress/tray-v0.6.1.html");
 
   for (const name of ["progress.list", "progress.instruction.submit"]) {
     const helper = tools.find((tool) => tool.name === name);
@@ -165,4 +165,24 @@ test("Repeated UI submission with same clientRequestId is idempotent across reco
     arguments: { ...request, clientRequestId: crypto.randomUUID() },
   });
   assert.equal(newRequest.isError, true);
+});
+
+
+test("Thread Tray metadata uses fullscreen and a versioned resource on a dedicated tool", async (t) => {
+  const server = createProgressServer(new MemoryProgressStore());
+  const client = new Client({ name: "progress-tray-contract", version: "1.0.0" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  t.after(async () => { await client.close(); await server.close(); });
+  const open = (await client.listTools()).tools.find(tool => tool.name === "progress.open");
+  assert.ok(open);
+  assert.equal((open._meta as { ui?: { resourceUri?: string } }).ui?.resourceUri, "ui://progress/tray-v0.6.1.html");
+  assert.deepEqual((open._meta as { "openai/ui"?: { entrypoints?: unknown[] } })["openai/ui"]?.entrypoints, [{ type: "thread" }]);
+  const res = await client.readResource({ uri: "ui://progress/tray-v0.6.1.html" });
+  const content = res.contents[0];
+  assert.ok(content && "text" in content && typeof content.text === "string");
+  const view = (content._meta as { "openai/ui"?: { preferredDisplayMode?: string; availableDisplayModes?: string[] } })?.["openai/ui"];
+  assert.equal(view?.preferredDisplayMode, "fullscreen");
+  assert.deepEqual(view?.availableDisplayModes, ["fullscreen"]);
 });

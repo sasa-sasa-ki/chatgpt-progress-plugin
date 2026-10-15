@@ -15,7 +15,7 @@
 
       <header class="header">
         <div>
-          <p class="eyebrow">Progress Plugin</p>
+          <p class="eyebrow">Progress Plugin · v0.6.1</p>
           <h1 id="title">現在の作業</h1>
         </div>
         <div class="header-state">
@@ -81,7 +81,14 @@
       <section>
         <div class="section-title">
           <h2>Timeline</h2>
-          <button id="refresh" type="button">更新</button>
+          <div class="timeline-controls">
+            <label for="refresh-mode" class="refresh-mode-label">自動更新</label>
+            <select id="refresh-mode" aria-label="自動更新頻度">
+              <option value="economy" selected>省通信</option>
+              <option value="responsive">高応答</option>
+            </select>
+            <button id="refresh" type="button">更新</button>
+          </div>
         </div>
         <ol id="events" class="events"></ol>
       </section>

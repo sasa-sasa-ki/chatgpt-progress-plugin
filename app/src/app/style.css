@@ -485,3 +485,36 @@ h2 {
   background: var(--color-background-secondary, Canvas); color: inherit; cursor: pointer;
 }
 #diagnostic-recheck:disabled { cursor: wait; opacity: .6; }
+
+/* v0.6.1 — Developer mode / Thread Tray / narrow iframe resilience.
+   MCP host may change available width without a viewport media-query change. */
+html, body, #app, .shell { width: 100%; max-width: 100%; min-width: 0; }
+body { overflow-x: hidden; }
+.shell { min-width: 0; padding: clamp(10px, 2.4vw, 18px); gap: 14px; }
+.shell > *, .shell section, .shell header, .shell aside, .shell div,
+.header > *, .section-title > *, .progress-row > * { min-width: 0; }
+.shell p, .shell h1, .shell h2, .shell span, .event-detail,
+.next-decision-text, .event-summary, .source-link { overflow-wrap: anywhere; }
+.header, .progress-row, .section-title { flex-wrap: wrap; }
+.header-state { min-width: 0; justify-content: flex-start; }
+.timeline-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.refresh-mode-label { margin: 0; font-size: 11px; color: var(--color-text-secondary, GrayText); }
+#refresh-mode {
+  min-height: 30px; max-width: 120px; min-width: 0;
+  font: inherit; font-size: 12px; padding: 4px 6px;
+  color: inherit; background: var(--color-background-secondary, Canvas);
+  border: 1px solid var(--color-border-secondary, GrayText); border-radius: 7px;
+}
+.diagnostic-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
+.event, .instruction, .diagnostic-grid > div { min-width: 0; }
+@container (max-width: 440px) {
+  .shell { padding: 10px; gap: 12px; }
+  .header { align-items: flex-start; }
+  .header-state { justify-content: flex-start; }
+  .section-title { align-items: flex-start; }
+}
+@media (max-width: 520px) {
+  .shell { padding: 10px; }
+  .header { align-items: flex-start; }
+  .diagnostic-grid { grid-template-columns: 1fr; }
+}

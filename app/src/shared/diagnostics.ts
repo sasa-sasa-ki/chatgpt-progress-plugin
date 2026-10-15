@@ -9,6 +9,8 @@ export type DiagnosticInput = {
   browserOnline: boolean;
   consecutiveFailures: number;
   lastProgressReadAt?: number;
+  /** 省通信モードの意図的な待機は切断と誤判定しない。 */
+  connectionStaleAfterMs?: number;
   now: number;
 };
 
@@ -30,7 +32,7 @@ export type ProgressDiagnostic = {
 // A successful Progress read proves only that Progress was reachable.
 // It does not establish whether ChatGPT, Workspace, or a child process is running.
 export const diagnoseProgress = ({
-  run, browserOnline, consecutiveFailures, lastProgressReadAt, now,
+  run, browserOnline, consecutiveFailures, lastProgressReadAt, connectionStaleAfterMs = 15_000, now,
 }: DiagnosticInput): ProgressDiagnostic => {
   const freshnessMs = 90_000;
   const progressReadAgeMs = lastProgressReadAt === undefined ? Infinity : Math.max(0, now - lastProgressReadAt);
@@ -42,8 +44,8 @@ export const diagnoseProgress = ({
         ? { state: "reconnecting", label: "Progress再接続中", detail: "一時的な読み取り失敗が発生しています。実行基盤の停止とは区別します。" }
         : lastProgressReadAt === undefined
           ? { state: "checking", label: "Progress接続確認中", detail: "このチャットのrunを取得してから状態を判断します。" }
-          : progressReadAgeMs > 15_000
-            ? { state: "unknown", label: "Progress接続状態が不明", detail: "最後の読み取り成功から15秒以上経過しています。応答待ち・ウィジェット停止などの可能性があります。" }
+          : progressReadAgeMs > connectionStaleAfterMs
+            ? { state: "unknown", label: "Progress接続状態が不明", detail: "予定された更新間隔を超えてProgressの応答を確認できていません。実行基盤の停止とは区別します。" }
             : { state: "connected", label: "Progressの接続を確認", detail: "Progress APIの読み取りに成功しています。WorkspaceやChatGPTの動作は別途確認が必要です。" };
 
   const relevantEvents = (run?.events ?? []).filter((event) => event.app !== "Progress Plugin");

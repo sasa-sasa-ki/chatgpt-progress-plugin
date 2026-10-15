@@ -12,8 +12,8 @@ import { progressPollDelayMs } from "../shared/polling.js";
 import "./style.css";
 
 const app = new App(
-  { name: "Progress", version: "0.6.0" },
-  { availableDisplayModes: ["inline", "pip"] },
+  { name: "Progress", version: "0.6.1" },
+  { availableDisplayModes: ["fullscreen"] },
 );
 
 const titleEl = document.getElementById("title")!;
@@ -37,6 +37,7 @@ const diagnosticActivityEl = document.getElementById("diagnostic-activity")!;
 const diagnosticProcessEl = document.getElementById("diagnostic-process")!;
 const diagnosticExplanationEl = document.getElementById("diagnostic-explanation")!;
 const diagnosticRecheckEl = document.getElementById("diagnostic-recheck") as HTMLButtonElement;
+const refreshModeEl = document.getElementById("refresh-mode") as HTMLSelectElement;
 const instructionsEl = document.getElementById("instructions")!;
 const instructionSummaryEl = document.getElementById("instruction-summary")!;
 const instructionFormEl = document.getElementById("instruction-form") as HTMLFormElement;
@@ -52,6 +53,7 @@ let retryInstruction: InstructionRequest | null = null;
 let instructionInFlight = false;
 
 let pinnedRunId: string | undefined;
+let refreshMode: "economy" | "responsive" = "economy";
 let pollHandle: number | undefined;
 let uiClockHandle: number | undefined;
 let lastObservedChangeAt = Date.now();
@@ -114,6 +116,7 @@ const diagnostics = () => diagnoseProgress({
   browserOnline: navigator.onLine,
   consecutiveFailures: consecutiveHeartbeatFailures,
   lastProgressReadAt: lastHeartbeatSuccess?.getTime(),
+  connectionStaleAfterMs: refreshMode === "economy" ? 210_000 : 90_000,
   now: Date.now(),
 });
 
@@ -619,6 +622,7 @@ function scheduleNextRefresh(): void {
     running: visibleRun?.status === "running",
     unchangedMs: Math.max(0, Date.now() - lastObservedChangeAt),
     failures: consecutiveHeartbeatFailures,
+    mode: refreshMode,
   });
   if (delayMs === null) return;
   pollHandle = window.setTimeout(() => {
@@ -697,18 +701,6 @@ function applyHostContext(context: McpUiHostContext): void {
   if (context.styles?.css?.fonts) applyHostFonts(context.styles.css.fonts);
 }
 
-async function requestPreferredDisplayMode(
-  context: McpUiHostContext | undefined,
-): Promise<void> {
-  if (!context?.availableDisplayModes?.includes("pip")) return;
-
-  try {
-    await app.requestDisplayMode({ mode: "pip" });
-  } catch (error) {
-    console.warn("Progress host did not accept pip display mode.", error);
-  }
-}
-
 app.ontoolresult = (result) => {
   const data = result.structuredContent as {
     run?: ProgressRun | null;
@@ -753,6 +745,11 @@ refreshEl.addEventListener("click", () => {
 diagnosticRecheckEl.addEventListener("click", () => {
   void refresh({ manual: true });
 });
+refreshModeEl.addEventListener("change", () => {
+  refreshMode = refreshModeEl.value === "responsive" ? "responsive" : "economy";
+  renderLive();
+  scheduleNextRefresh();
+});
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
@@ -781,7 +778,6 @@ async function start(): Promise<void> {
   await app.connect();
   const context = app.getHostContext();
   if (context) applyHostContext(context);
-  await requestPreferredDisplayMode(context);
   await refresh();
   // 時計の表示だけはローカル更新。ネットワーク照会と切り離す。
   uiClockHandle = window.setInterval(renderLive, 2000);

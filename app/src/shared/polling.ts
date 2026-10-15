@@ -8,20 +8,28 @@ export const progressPollDelayMs = ({
   running,
   unchangedMs,
   failures,
+  mode = "economy",
 }: {
   visible: boolean;
   selected: boolean;
   running: boolean;
   unchangedMs: number;
   failures: number;
+  mode?: "economy" | "responsive";
 }): number | null => {
   if (!visible || !selected || !running) return null;
 
-  // 失敗中は連続アクセスを避ける（15秒→30秒→60秒）。
-  if (failures > 0) return Math.min(60_000, 15_000 * 2 ** Math.min(failures - 1, 2));
+  // 通信失敗中の追加アクセスを抑制する。
+  if (failures > 0) return Math.min(180_000, 30_000 * 2 ** Math.min(failures - 1, 3));
 
-  // 更新直後は体感速度を維持し、変化のない画面は段階的に間引く。
-  if (unchangedMs < 60_000) return 5_000;
-  if (unchangedMs < 5 * 60_000) return 15_000;
-  return 60_000;
+  // 省通信が標準。必要な場合だけ利用者が高応答モードを選ぶ。
+  // 手動更新・途中介入・MCPツール結果は待機せず即時反映する。
+  if (mode === "responsive") {
+    if (unchangedMs < 60_000) return 5_000;
+    if (unchangedMs < 5 * 60_000) return 15_000;
+    return 60_000;
+  }
+  if (unchangedMs < 60_000) return 15_000;
+  if (unchangedMs < 5 * 60_000) return 60_000;
+  return 180_000;
 };
