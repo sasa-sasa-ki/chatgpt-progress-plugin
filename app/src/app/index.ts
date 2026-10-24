@@ -144,6 +144,8 @@ let knownEventIds = new Set<string>();
 const eventElements = new Map<string, HTMLLIElement>();
 let consecutiveHeartbeatFailures = 0;
 let lastHeartbeatSuccess: Date | undefined;
+// The first host tool result can arrive after start() attempted its initial read.
+let appReadyForServerTools = false;
 let refreshInFlight = false;
 let lastNextDecisionText: string | undefined;
 let refreshSequence = 0;
@@ -799,7 +801,10 @@ app.ontoolresult = (result) => {
     pinnedRunId = data.selectedRunId ?? undefined;
     lastAppliedRefreshSequence = ++refreshSequence;
     render(data.run?.id === pinnedRunId ? (data.run ?? null) : null);
-    scheduleNextRefresh();
+    // Always confirm the initially selected run once, including a completed run.
+    // Terminal runs stop polling, so scheduling alone can leave "接続確認中" indefinitely.
+    if (pinnedRunId && appReadyForServerTools) void refresh();
+    else scheduleNextRefresh();
     return;
   }
 
@@ -876,6 +881,7 @@ window.addEventListener("online", () => {
 async function start(): Promise<void> {
   updateConnectionIndicator();
   await app.connect();
+  appReadyForServerTools = true;
   const context = app.getHostContext();
   if (context) applyHostContext(context);
   await refresh();
