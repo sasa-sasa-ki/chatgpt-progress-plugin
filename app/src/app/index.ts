@@ -12,7 +12,7 @@ import { progressPollDelayMs } from "../shared/polling.js";
 import "./style.css";
 
 const app = new App(
-  { name: "Progress", version: "0.6.1" },
+  { name: "Progress", version: "0.6.2" },
   { availableDisplayModes: ["fullscreen"] },
 );
 
@@ -23,6 +23,13 @@ const percentEl = document.getElementById("percent")!;
 const phaseEl = document.getElementById("phase")!;
 const fillEl = document.getElementById("bar-fill") as HTMLElement;
 const nextEl = document.getElementById("next")!;
+const activeStepEl = document.getElementById("active-step")!;
+const compactThoughtEl = document.getElementById("compact-thought")!;
+const viewModeToggleEl = document.getElementById("view-mode-toggle") as HTMLButtonElement;
+const timelineToggleEl = document.getElementById("timeline-toggle") as HTMLButtonElement;
+const timelineBodyEl = document.getElementById("timeline-body")!;
+const sessionStartEl = document.getElementById("session-start") as HTMLButtonElement;
+const sessionFeedbackEl = document.getElementById("session-feedback")!;
 const eventsEl = document.getElementById("events")!;
 const appsEl = document.getElementById("apps")!;
 const nextDecisionEl = document.getElementById("next-decision")!;
@@ -48,6 +55,80 @@ const checkpointEl = document.getElementById("checkpoint-current")!;
 const checkpointSaveEl = document.getElementById("checkpoint-save") as HTMLButtonElement;
 const checkpointFeedbackEl = document.getElementById("checkpoint-feedback")!;
 let visibleRun: ProgressRun | null = null;
+let isCompact = true;
+let timelineExpanded = true;
+let sessionRequestInFlight = false;
+const sessionRequestPrefix = "【正本session開始依頼 / Progress UI】";
+let pendingSessionRequest: { runId: string; text: string; clientRequestId: string } | null = null;
+
+function updateViewMode(): void {
+  document.body.classList.toggle("is-compact", isCompact);
+  viewModeToggleEl.textContent = isCompact ? "詳細を開く" : "コンパクト";
+  viewModeToggleEl.setAttribute("aria-expanded", String(!isCompact));
+}
+
+function updateTimelineVisibility(): void {
+  timelineBodyEl.hidden = !timelineExpanded;
+  timelineToggleEl.textContent = timelineExpanded ? "閉じる" : "開く";
+  timelineToggleEl.setAttribute("aria-expanded", String(timelineExpanded));
+}
+
+function renderCurrentActivity(run: ProgressRun | null): void {
+  if (!run) {
+    activeStepEl.textContent = "作業の開始を確認しています。";
+    compactThoughtEl.textContent = "作業報告はまだありません。";
+    return;
+  }
+  const recent = [...run.events].reverse();
+  const activity = recent.find((event) => ["action", "reasoning", "source", "phase"].includes(event.kind));
+  const insight = recent.find((event) => ["reasoning", "decision", "finding"].includes(event.kind));
+  activeStepEl.textContent = run.status === "running"
+    ? `最新の作業報告: ${activity?.summary ?? run.phase} / 次: ${run.next ?? "未設定"}`
+    : `作業状態: ${run.status} / 最終報告: ${activity?.summary ?? run.phase}`;
+  compactThoughtEl.textContent = insight?.summary ?? activity?.summary ?? run.phase;
+}
+
+function renderSessionRequest(run: ProgressRun | null): void {
+  const prior = [...(run?.instructions ?? [])].reverse().find((item) => item.text.startsWith(sessionRequestPrefix));
+  sessionStartEl.disabled = sessionRequestInFlight || !run || run.status !== "running"
+    || prior?.status === "queued" || prior?.status === "received" || prior?.status === "applied";
+  sessionFeedbackEl.textContent = !run ? "進捗未選択"
+    : prior?.status === "queued" ? "依頼保存済み・AI確認待ち"
+      : prior?.status === "received" ? "確認済み・正本反映待ち"
+      : prior?.status === "applied" ? "正本への反映が報告されました"
+      : prior?.status === "rejected" ? "反映不可: " + (prior.note ?? "再依頼できます")
+      : run.status !== "running" ? "終了した作業です" : "チェックポイントとは別に開始を依頼します";
+}
+
+async function requestCanonicalSession(): Promise<void> {
+  const run = visibleRun;
+  if (!run || run.id !== pinnedRunId || run.status !== "running" || sessionRequestInFlight) return;
+  const text = sessionRequestPrefix +
+    ` 「${run.title}」の作業sessionをmemorizer-dataの現行規約で開始してください。現行正本の確認後に保存し、実際の保存完了を確認してからこの指示をappliedにしてください。runId: ${run.id}。現在の工程: ${run.phase}。次工程: ${run.next ?? "未設定"}。`;
+  const request = pendingSessionRequest?.runId === run.id
+    ? pendingSessionRequest
+    : { runId: run.id, clientRequestId: crypto.randomUUID(), text };
+  pendingSessionRequest = request;
+  sessionRequestInFlight = true;
+  sessionStartEl.disabled = true;
+  sessionFeedbackEl.textContent = "開始依頼を保存中…";
+  try {
+    const result = await app.callServerTool({ name: "progress.instruction.submit", arguments: request });
+    const saved = (result.structuredContent as { instruction?: ProgressInstruction } | undefined)?.instruction;
+    if (result.isError || saved?.clientRequestId !== request.clientRequestId) {
+      throw new Error("Session request not confirmed");
+    }
+    pendingSessionRequest = null;
+    sessionFeedbackEl.textContent = "依頼を保存しました。正本への書込はAI確認後です。";
+    await refresh();
+  } catch (error) {
+    sessionFeedbackEl.textContent = "保存確認ができません。再クリックで同じ依頼IDを再試行します。";
+    console.warn("Canonical session request not confirmed", error);
+  } finally {
+    sessionRequestInFlight = false;
+    renderSessionRequest(visibleRun);
+  }
+}
 type InstructionRequest = { runId: string; text: string; clientRequestId: string };
 let retryInstruction: InstructionRequest | null = null;
 let instructionInFlight = false;
@@ -217,6 +298,8 @@ function render(run: ProgressRun | null): void {
   visibleRun = run;
   renderLive();
   renderInstructions(run);
+  renderCurrentActivity(run);
+  renderSessionRequest(run);
   if (!run) {
     titleEl.textContent = "現在の作業";
     statusEl.textContent = "idle";
@@ -282,6 +365,7 @@ function render(run: ProgressRun | null): void {
   }
 
   const latestEventId = run.events.at(-1)?.id;
+  const followedLatest = eventsEl.scrollHeight - eventsEl.scrollTop - eventsEl.clientHeight < 50;
   const presentIds = new Set(run.events.map((event) => event.id));
 
   for (const [id, element] of eventElements) {
@@ -293,7 +377,7 @@ function render(run: ProgressRun | null): void {
 
   // Preserve existing nodes so an expanded <details> stays open during polling.
   const fragment = document.createDocumentFragment();
-  for (const event of [...run.events].reverse()) {
+  for (const event of run.events) {
     if (eventElements.has(event.id)) continue;
     const isDecision = event.kind === "decision";
     const isReasoning = event.kind === "reasoning";
@@ -399,7 +483,8 @@ function render(run: ProgressRun | null): void {
   }
 
   for (const event of run.events) knownEventIds.add(event.id);
-  eventsEl.prepend(fragment);
+  eventsEl.append(fragment);
+  if (firstRenderForRun || followedLatest) eventsEl.scrollTop = eventsEl.scrollHeight;
 }
 
 
@@ -625,10 +710,12 @@ function scheduleNextRefresh(): void {
     mode: refreshMode,
   });
   if (delayMs === null) return;
+  // While collapsed, prefer tool-result updates and sharply reduce read-only polling.
+  const effectiveDelayMs = isCompact ? Math.max(delayMs, 180_000) : delayMs;
   pollHandle = window.setTimeout(() => {
     pollHandle = undefined;
     void refresh();
-  }, delayMs);
+  }, effectiveDelayMs);
 }
 
 async function refresh(options: RefreshOptions = {}): Promise<void> {
@@ -738,6 +825,19 @@ instructionTextEl.addEventListener("keydown", (event) => {
   }
 });
 checkpointSaveEl.addEventListener("click", () => { void saveCheckpoint(); });
+sessionStartEl.addEventListener("click", () => { void requestCanonicalSession(); });
+viewModeToggleEl.addEventListener("click", () => {
+  isCompact = !isCompact;
+  updateViewMode();
+  if (isCompact) scheduleNextRefresh();
+  else void refresh();
+});
+timelineToggleEl.addEventListener("click", () => {
+  timelineExpanded = !timelineExpanded;
+  updateTimelineVisibility();
+});
+updateViewMode();
+updateTimelineVisibility();
 
 refreshEl.addEventListener("click", () => {
   void refresh({ manual: true });

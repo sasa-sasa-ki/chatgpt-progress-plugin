@@ -25,7 +25,7 @@ import {
 import type { ProgressRun } from "../shared/types.js";
 import { MemoryProgressStore, type ProgressStore } from "./store.js";
 
-const uiUri = "ui://progress/tray-v0.6.1.html";
+const uiUri = "ui://progress/tray-v0.6.2.html";
 
 const readonly = {
   readOnlyHint: true,
@@ -55,7 +55,7 @@ export function createProgressServer(
   const server = new McpServer({
     name: "chatgpt-progress",
     title: "Progress",
-    version: "0.6.1",
+    version: "0.6.2",
   });
 
   const appMeta = {
