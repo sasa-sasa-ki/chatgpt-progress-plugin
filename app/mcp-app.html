@@ -6,31 +6,18 @@
     <meta name="color-scheme" content="light dark" />
     <title>Progress</title>
   </head>
-  <body>
+  <body class="is-compact">
     <main class="shell">
-      <aside id="next-decision" class="next-decision" aria-live="polite">
-        <p class="next-decision-label">次の判断</p>
-        <p id="next-decision-text" class="next-decision-text">次の判断を待っています。</p>
-      </aside>
-
       <header class="header">
         <div>
-          <p class="eyebrow">Progress Plugin · v0.6.1</p>
+          <p class="eyebrow">Progress Plugin · v0.6.2</p>
           <h1 id="title">現在の作業</h1>
         </div>
-        <div class="header-state">
+        <div class="header-state"><button type="button" id="view-mode-toggle" class="view-mode-toggle" aria-expanded="false">詳細を開く</button>
           <span id="connection" class="connection is-connecting">接続確認中</span>
           <span id="status" class="status">idle</span>
         </div>
       </header>
-
-      <section class="apps-summary" aria-label="使用アプリ">
-        <p class="apps-label">使用アプリ</p>
-        <div id="apps" class="app-chips">
-          <span class="app-empty">未記録</span>
-        </div>
-      </section>
-
       <section class="summary">
         <div class="progress-row">
           <strong id="percent">0%</strong>
@@ -38,25 +25,12 @@
         </div>
         <div class="bar"><div id="bar-fill" class="bar-fill"></div></div>
         <p id="next" class="next">Progress run が開始されるとここに表示されます。</p>
-      </section>
-
-      <section class="diagnostic-panel" aria-label="接続と実行の診断">
-        <h2>接続・停止の診断</h2>
-        <div class="diagnostic-grid">
-          <div><strong>Progressとの通信</strong><p id="diagnostic-connection">確認中</p></div>
-          <div><strong>作業の活動報告</strong><p id="diagnostic-activity">確認中</p></div>
-          <div><strong>外部処理の最終報告</strong><p id="diagnostic-process">確認中</p></div>
+        <div class="session-controls">
+          <button id="session-start" type="button">正本sessionを開始</button>
+          <span id="session-feedback" role="status" aria-live="polite"></span>
         </div>
-        <p id="diagnostic-explanation" class="muted" aria-live="polite">Progressの通信と外部処理の稼働状態は別々に判定します。</p>
-        <button type="button" id="diagnostic-recheck">通信を再確認</button>
       </section>
-
-      <section class="activity-panel" aria-label="現在の活動">
-        <div class="section-title"><h2>ライブ状況</h2><span id="live-age">記録なし</span></div>
-        <p id="live-state" class="live-state">現在の活動を確認しています。</p>
-        <div id="live-processes" class="live-processes"></div>
-      </section>
-
+      <div class="compact-activity" aria-live="polite"><span class="compact-label">最新の作業報告</span><p id="compact-thought">現在の作業を確認しています。</p></div>
       <section class="instruction-panel" aria-label="追加指示">
         <h2>追加指示</h2>
         <p class="muted">チャットを停止せずに指示を追加できます。AIが次に確認するまで送信待ちとなります。</p>
@@ -71,16 +45,9 @@
         <p id="instruction-summary" class="muted" aria-live="polite">対応待ちの追加指示はありません。</p>
         <ol id="instructions" class="instructions"></ol>
       </section>
-
-      <section class="checkpoint-panel" aria-label="再開点">
-        <div class="section-title"><h2>チェックポイント</h2><button id="checkpoint-save" type="button">現在位置を保存</button></div>
-        <p id="checkpoint-current" class="muted">まだ保存されていません。</p>
-        <span id="checkpoint-feedback" role="status"></span>
-      </section>
-
-      <section>
+      <section class="timeline-panel">
         <div class="section-title">
-          <h2>Timeline</h2>
+          <h2>作業タイムライン</h2><button id="timeline-toggle" type="button" aria-expanded="true" aria-controls="timeline-body">閉じる</button>
           <div class="timeline-controls">
             <label for="refresh-mode" class="refresh-mode-label">自動更新</label>
             <select id="refresh-mode" aria-label="自動更新頻度">
@@ -90,9 +57,40 @@
             <button id="refresh" type="button">更新</button>
           </div>
         </div>
-        <ol id="events" class="events"></ol>
+        <div id="timeline-body"><p id="active-step" class="active-step" aria-live="polite">現在の工程を確認しています。</p><ol id="events" class="events" aria-label="古い順の作業履歴"></ol></div>
       </section>
-
+      <details class="auxiliary-panel"><summary>診断・参照情報・チェックポイント</summary><div class="auxiliary-content">
+          <aside id="next-decision" class="next-decision" aria-live="polite">
+        <p class="next-decision-label">次の判断</p>
+        <p id="next-decision-text" class="next-decision-text">次の判断を待っています。</p>
+      </aside>
+          <section class="apps-summary" aria-label="使用アプリ">
+        <p class="apps-label">使用アプリ</p>
+        <div id="apps" class="app-chips">
+          <span class="app-empty">未記録</span>
+        </div>
+      </section>
+          <section class="diagnostic-panel" aria-label="接続と実行の診断">
+        <h2>接続・停止の診断</h2>
+        <div class="diagnostic-grid">
+          <div><strong>Progressとの通信</strong><p id="diagnostic-connection">確認中</p></div>
+          <div><strong>作業の活動報告</strong><p id="diagnostic-activity">確認中</p></div>
+          <div><strong>外部処理の最終報告</strong><p id="diagnostic-process">確認中</p></div>
+        </div>
+        <p id="diagnostic-explanation" class="muted" aria-live="polite">Progressの通信と外部処理の稼働状態は別々に判定します。</p>
+        <button type="button" id="diagnostic-recheck">通信を再確認</button>
+      </section>
+          <section class="activity-panel" aria-label="現在の活動">
+        <div class="section-title"><h2>ライブ状況</h2><span id="live-age">記録なし</span></div>
+        <p id="live-state" class="live-state">現在の活動を確認しています。</p>
+        <div id="live-processes" class="live-processes"></div>
+      </section>
+          <section class="checkpoint-panel" aria-label="再開点">
+        <div class="section-title"><h2>チェックポイント</h2><button id="checkpoint-save" type="button">現在位置を保存</button></div>
+        <p id="checkpoint-current" class="muted">まだ保存されていません。</p>
+        <span id="checkpoint-feedback" role="status"></span>
+      </section>
+        </div></details>
       <p id="empty" class="empty">このチャットの進捗は未選択です。progress.open に runId を指定してください。</p>
     </main>
     <script type="module" src="/src/app/index.ts"></script>

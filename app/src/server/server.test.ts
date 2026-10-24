@@ -111,7 +111,7 @@ test("Only progress.open mounts the widget; UI-only helpers remain callable with
 
   const tools = (await client.listTools()).tools;
   const open = tools.find((tool) => tool.name === "progress.open");
-  assert.equal((open?._meta as { ui?: { resourceUri?: string } })?.ui?.resourceUri, "ui://progress/tray-v0.6.1.html");
+  assert.equal((open?._meta as { ui?: { resourceUri?: string } })?.ui?.resourceUri, "ui://progress/tray-v0.6.2.html");
 
   for (const name of ["progress.list", "progress.instruction.submit"]) {
     const helper = tools.find((tool) => tool.name === name);
@@ -177,9 +177,9 @@ test("Thread Tray metadata uses fullscreen and a versioned resource on a dedicat
   t.after(async () => { await client.close(); await server.close(); });
   const open = (await client.listTools()).tools.find(tool => tool.name === "progress.open");
   assert.ok(open);
-  assert.equal((open._meta as { ui?: { resourceUri?: string } }).ui?.resourceUri, "ui://progress/tray-v0.6.1.html");
+  assert.equal((open._meta as { ui?: { resourceUri?: string } }).ui?.resourceUri, "ui://progress/tray-v0.6.2.html");
   assert.deepEqual((open._meta as { "openai/ui"?: { entrypoints?: unknown[] } })["openai/ui"]?.entrypoints, [{ type: "thread" }]);
-  const res = await client.readResource({ uri: "ui://progress/tray-v0.6.1.html" });
+  const res = await client.readResource({ uri: "ui://progress/tray-v0.6.2.html" });
   const content = res.contents[0];
   assert.ok(content && "text" in content && typeof content.text === "string");
   const view = (content._meta as { "openai/ui"?: { preferredDisplayMode?: string; availableDisplayModes?: string[] } })?.["openai/ui"];

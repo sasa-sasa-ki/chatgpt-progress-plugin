@@ -98,6 +98,13 @@ Prefer frequent, compact events so the Timeline reflects what is happening while
 
 Use `progress.process` for process lifecycle snapshots and `progress.event` for the surrounding human-readable state changes. Pure reads that do not change state and do not produce a useful finding may be omitted, but when in doubt prefer a short event over hiding visible work.
 
+## Current activity and canonical session requests
+
+- 工程の開始・切替時は `phase` または `action` で、今何を確認・調査しているかを日本語で報告する。終了した操作を進行中と偽らず、現在の報告と次の工程は分ける。
+- UIの「正本sessionを開始」ボタンは `【正本session開始依頼 / Progress UI】` で始まる `progress.instruction.submit` 指示を保存する。クリック自体は正本への書込みではない。
+- `progress.instructions` でこの依頼を受け取ったら、現行memorizer-dataのauthority gate、sessionの重複、対象projectを確認して保存する。保存後のreadbackが成立した場合だけ `progress.instruction.ack({ status: "applied" })` とする。開始できない場合は理由を付け `rejected` にする。未確認のうちは `queued` / `received` のままにする。
+- 追加のCloudflare定期監視・保存基盤を作らず、既存の指示キューを流用する。
+
 ## Publishable reasoning summaries
 
 Progress should also expose the explainable parts of decision-making so the user can understand why the work is moving in a particular direction. This is a user-facing reasoning summary, not private chain-of-thought.
