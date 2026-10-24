@@ -180,6 +180,15 @@ test("Thread Tray metadata uses fullscreen and a versioned resource on a dedicat
   assert.equal((open._meta as { ui?: { resourceUri?: string } }).ui?.resourceUri, "ui://progress/tray-v0.6.2.html");
   assert.deepEqual((open._meta as { "openai/ui"?: { entrypoints?: unknown[] } })["openai/ui"]?.entrypoints, [{ type: "thread" }]);
   const res = await client.readResource({ uri: "ui://progress/tray-v0.6.2.html" });
+  // Previously approved descriptors may still request the 0.6.1 URI.
+  const legacy = await client.readResource({ uri: "ui://progress/tray-v0.6.1.html" });
+  assert.equal(legacy.contents[0]?.uri, "ui://progress/tray-v0.6.1.html");
+  assert.equal(legacy.contents[0]?.mimeType, res.contents[0]?.mimeType);
+  assert.equal(
+    "text" in legacy.contents[0] && legacy.contents[0].text,
+    "text" in res.contents[0] && res.contents[0].text,
+  );
+
   const content = res.contents[0];
   assert.ok(content && "text" in content && typeof content.text === "string");
   const view = (content._meta as { "openai/ui"?: { preferredDisplayMode?: string; availableDisplayModes?: string[] } })?.["openai/ui"];
