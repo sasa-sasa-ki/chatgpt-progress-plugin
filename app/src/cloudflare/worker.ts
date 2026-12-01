@@ -9,7 +9,7 @@ import { D1ProgressStore, importLegacySnapshot, validateLegacySnapshot } from ".
 interface Env {
   PROGRESS_STATE: DurableObjectNamespace;
   PROGRESS_DB?: D1Database;
-  PROGRESS_BACKEND?: "legacy" | "migrate" | "d1";
+  PROGRESS_BACKEND?: "legacy" | "migrate" | "d1" | "legacy-recovery";
 }
 
 const stateKey = "progress-runs";
@@ -47,10 +47,21 @@ export class ProgressDurableObject {
         if (request.method !== "POST" || this.env.PROGRESS_BACKEND !== "migrate" || !this.env.PROGRESS_DB) return new Response("Not available",{status:404});
         // This path is only reached by the Worker service binding, never by a public route.
         // Freeze before importing; a crash cannot permit concurrent legacy writes.
-        validateLegacySnapshot(store.snapshot());
+        const source = (await this.state.storage.get<ProgressRun[]>(stateKey)) ?? [];
+        validateLegacySnapshot(source);
         await this.state.storage.put("progress-v2-frozen", true);
         this.#frozen = true;
-        await importLegacySnapshot(this.env.PROGRESS_DB,store.snapshot());
+        await importLegacySnapshot(this.env.PROGRESS_DB,source);
+        return Response.json({ok:true});
+      }
+      // Explicit recovery deployment only, before D1 is ever marked writable.
+      if (new URL(request.url).pathname === "/__progress_v2_recover") {
+        if (request.method !== "POST" || this.env.PROGRESS_BACKEND !== "legacy-recovery" || !this.env.PROGRESS_DB) return new Response("Not available",{status:404});
+        const ready=await this.env.PROGRESS_DB.prepare("SELECT value FROM progress_meta WHERE key='migration'").first<{value:string}>();
+        if(ready?.value==="ready")return new Response("D1 already authoritative",{status:409});
+        this.#frozen ??= (await this.state.storage.get<boolean>("progress-v2-frozen")) ?? false;
+        if(this.#frozen)await this.state.storage.put("progress-v2-frozen",false);
+        this.#frozen=false;
         return Response.json({ok:true});
       }
       this.#frozen ??= (await this.state.storage.get<boolean>("progress-v2-frozen")) ?? false;
@@ -108,6 +119,11 @@ export default {
       return createMcpHandler(()=>createProgressServer(new D1ProgressStore(db),uiHtml)).fetch(request);
     }
     const id = env.PROGRESS_STATE.idFromName(durableObjectName);
-    return env.PROGRESS_STATE.get(id).fetch(request);
+    const stub=env.PROGRESS_STATE.get(id);
+    if(env.PROGRESS_BACKEND==="legacy-recovery"){
+      const response=await stub.fetch(new Request("https://progress.internal/__progress_v2_recover",{method:"POST"}));
+      if(!response.ok)return response;
+    }
+    return stub.fetch(request);
   },
 } satisfies ExportedHandler<Env>;

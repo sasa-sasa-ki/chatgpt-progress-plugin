@@ -81,6 +81,7 @@ export async function importLegacySnapshot(db:D1Database,runs:ProgressRun[]):Pro
   const values=validateLegacySnapshot(runs);
   const ready=await db.prepare("SELECT value FROM progress_meta WHERE key='migration'").first<{value:string}>();
   if(ready?.value==="ready") return;
+  // Verify all source payloads and unexpected rows before marking the database writable.
   for(const {run,payload} of values){
     await db.prepare("INSERT INTO progress_runs(id,revision,status,updated_at,payload) VALUES(?,0,?,?,?) ON CONFLICT(id) DO NOTHING").bind(run.id,run.status,run.updatedAt,payload).run();
     const row=await db.prepare("SELECT revision,payload FROM progress_runs WHERE id=?").bind(run.id).first<{revision:number,payload:string}>();
@@ -88,5 +89,9 @@ export async function importLegacySnapshot(db:D1Database,runs:ProgressRun[]):Pro
   }
   const count=await db.prepare("SELECT count(*) AS n FROM progress_runs").first<{n:number}>();
   if(count?.n!==values.length)throw new Error("Unexpected D1 rows; cutover blocked");
+  const digestInput = JSON.stringify(values.map(({run,payload})=>[run.id,payload]).sort((a,b)=>a[0].localeCompare(b[0])));
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(digestInput))),b=>b.toString(16).padStart(2,"0")).join("");
+  const report=JSON.stringify({count:values.length,sha256:digest,active:runs.filter(run=>run.status==="running").length,verifiedAt:new Date().toISOString()});
+  await db.prepare("INSERT INTO progress_meta(key,value) VALUES('migration_report',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(report).run();
   await db.prepare("INSERT INTO progress_meta(key,value) VALUES('migration','ready') ON CONFLICT(key) DO NOTHING").run();
 }

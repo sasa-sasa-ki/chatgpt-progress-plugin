@@ -23,3 +23,9 @@ Progress は短期作業状態の authority。正本 (memorizer-data) は長期�
 - 実 Cloudflare D1/Workers を使用した staging import、全件照合、rollback rehearsal、Cloudflare Analytics。
 - Plugin/Development Toolkit の direct tool inventory を更新し、USER/PRIVATE と shared ASDK binding を維持。新規チャットで候補一覧/選択/ワンターン復元/旧チャットの更新拒否/途中指示を実際に確認。
 - 本番の DB provision・migration・release はこの設計の検証とは別の gate。コードのテスト成功だけで本番反映済みとはしない。
+
+## 2026-12-01 migration hardening
+- Dedicated D1 binding in wrangler config; default d1, initial deployment explicitly overrides legacy and then migrate. Once ready, never deploy a pre-migration worker.
+- Migration reads raw durable snapshot (not pruned view), preserves the original DO, verifies each row and count, stores migration_report with source count/active/SHA-256 before readiness.
+- If and only if readiness absent, an explicit legacy-recovery deployment can unfreeze the old writer. Reconcile partial D1 rows before any new migration; do not overwrite them. Never use recovery after ready.
+- Local workerd rehearsal: npm run build:ui in app or npm run build, then node scripts/rehearse-d1-cutover.mjs; isolated synthetic 50 runs, failure/recovery, exact digest, no-DO restart. No production data in test.
