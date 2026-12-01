@@ -12,7 +12,7 @@ import { progressPollDelayMs } from "../shared/polling.js";
 import "./style.css";
 
 const app = new App(
-  { name: "Progress", version: "0.6.2" },
+  { name: "Progress", version: "2.0.0" },
   { availableDisplayModes: ["fullscreen"] },
 );
 
@@ -52,6 +52,10 @@ const instructionTextEl = document.getElementById("instruction-text") as HTMLTex
 const instructionSubmitEl = document.getElementById("instruction-submit") as HTMLButtonElement;
 const instructionFeedbackEl = document.getElementById("instruction-feedback")!;
 const checkpointEl = document.getElementById("checkpoint-current")!;
+const restorePanel = document.getElementById("restore-candidates")!;
+const restoreList = document.getElementById("restore-list")!;
+const restoreFeedback = document.getElementById("restore-feedback")!;
+const workflowPlan = document.getElementById("workflow-plan")!;
 const checkpointSaveEl = document.getElementById("checkpoint-save") as HTMLButtonElement;
 const checkpointFeedbackEl = document.getElementById("checkpoint-feedback")!;
 let visibleRun: ProgressRun | null = null;
@@ -90,6 +94,7 @@ function renderCurrentActivity(run: ProgressRun | null): void {
 
 function renderSessionRequest(run: ProgressRun | null): void {
   const prior = [...(run?.instructions ?? [])].reverse().find((item) => item.text.startsWith(sessionRequestPrefix));
+  if (run?.workflow?.sessionRef) { sessionStartEl.disabled=true; sessionFeedbackEl.textContent="正本session連携済み: "+run.workflow.sessionRef; return; }
   sessionStartEl.disabled = sessionRequestInFlight || !run || run.status !== "running"
     || prior?.status === "queued" || prior?.status === "received" || prior?.status === "applied";
   sessionFeedbackEl.textContent = !run ? "進捗未選択"
@@ -151,7 +156,7 @@ let lastAppliedRefreshSequence = 0;
 
 function extractRun(result: CallToolResult): ProgressRun | null {
   const data = result.structuredContent as { run?: ProgressRun | null } | undefined;
-  return data?.run ?? null;
+  return Array.isArray(data?.run?.events) ? data.run : null;
 }
 
 function time(event: ProgressEvent): string {
@@ -295,7 +300,15 @@ function renderApps(run: ProgressRun): void {
 function render(run: ProgressRun | null): void {
   // Ignore an out-of-order response before updating any UI sections.
   if (run && renderedRunId === run.id && lastRenderedUpdatedAt && run.updatedAt < lastRenderedUpdatedAt) return;
+  if (run?.workflow && visibleRun?.id === run.id && visibleRun.workflow && run.workflow.revision < visibleRun.workflow.revision) return;
   visibleRun = run;
+  workflowPlan.replaceChildren();
+  workflowPlan.hidden = !run?.workflow;
+  for (const stage of run?.workflow?.stages ?? []) {
+    const item=document.createElement("li");
+    item.textContent=(stage.state==="completed"?"✓ ":stage.state==="running"?"● ":"○ ")+stage.title;
+    item.dataset.state=stage.state; workflowPlan.append(item);
+  }
   renderLive();
   renderInstructions(run);
   renderCurrentActivity(run);
@@ -339,7 +352,7 @@ function render(run: ProgressRun | null): void {
   lastRenderedUpdatedAt = run.updatedAt;
   emptyEl.hidden = true;
   titleEl.textContent = run.title;
-  statusEl.textContent = run.status;
+  statusEl.textContent = run.workflow?.state === "paused" ? "中断" : run.status;
   percentEl.textContent = `${run.percent}%`;
   phaseEl.textContent = run.phase;
   fillEl.style.width = `${run.percent}%`;
@@ -554,7 +567,7 @@ function renderInstructions(run: ProgressRun | null): void {
     ? "進行中の作業への追加指示を入力"
     : "ここに下書きできます。送信には進行中のProgress runが必要です";
   instructionSubmitEl.disabled = !acceptsInstruction || instructionInFlight;
-  checkpointSaveEl.disabled = !acceptsInstruction;
+  checkpointSaveEl.disabled = !acceptsInstruction || Boolean(run?.workflow);
   if (!acceptsInstruction) {
     instructionFeedbackEl.textContent = run
       ? "この進捗は終了しています。進行中のrunを選択すると送信できます。"
@@ -591,7 +604,7 @@ function renderInstructions(run: ProgressRun | null): void {
   }
   instructionsEl.replaceChildren(fragment);
   const latest = run?.checkpoints?.at(-1);
-  checkpointEl.textContent = latest
+  checkpointEl.textContent = run?.workflow ? (run.workflow.checkpoint ? run.workflow.checkpoint.summary + " / 次: " + run.workflow.checkpoint.nextAction + "（自動保存）" : "工程境界で自動保存します。") : latest
     ? latest.summary + " / 次: " + latest.nextAction + " (" + ageLabel(latest.createdAt) + ")"
     : "まだ保存されていません。";
 }
@@ -665,7 +678,7 @@ async function submitInstruction(event: SubmitEvent): Promise<void> {
 
 async function saveCheckpoint(): Promise<void> {
   const run = visibleRun;
-  if (!run || run.id !== pinnedRunId || run.status !== "running") return;
+  if (!run || run.id !== pinnedRunId || run.status !== "running" || run.workflow) return;
   checkpointSaveEl.disabled = true;
   checkpointFeedbackEl.textContent = "保存中…";
   try {
@@ -704,7 +717,7 @@ function scheduleNextRefresh(): void {
   const delayMs = progressPollDelayMs({
     visible: !document.hidden,
     selected: Boolean(pinnedRunId),
-    running: visibleRun?.status === "running",
+    running: visibleRun?.status === "running" && visibleRun.workflow?.state !== "paused",
     unchangedMs: Math.max(0, Date.now() - lastObservedChangeAt),
     failures: consecutiveHeartbeatFailures,
     mode: refreshMode,
@@ -747,7 +760,7 @@ async function refresh(options: RefreshOptions = {}): Promise<void> {
     const recoveredFailures = markHeartbeatSuccess();
     lastAppliedRefreshSequence = sequence;
     render(run);
-    if (recoveredFailures > 0 && run.status === "running") {
+    if (recoveredFailures > 0 && run.status === "running" && !run.workflow) {
       void app.callServerTool({
         name: "progress.event",
         arguments: {
@@ -788,14 +801,33 @@ function applyHostContext(context: McpUiHostContext): void {
   if (context.styles?.css?.fonts) applyHostFonts(context.styles.css.fonts);
 }
 
+type RestoreCandidate = {id:string; title:string; percent:number; phase:string; next?:string};
+function showRestoreCandidates(candidates: RestoreCandidate[]): void {
+  restorePanel.hidden=false; restoreList.replaceChildren();
+  restoreFeedback.textContent=candidates.length ? "再開する案件を選択してください。" : "継続可能な案件はありません。";
+  for(const item of candidates){
+    const button=document.createElement("button");button.type="button";button.className="restore-choice";
+    button.textContent=item.title+" · "+item.percent+"% / "+item.phase;
+    button.addEventListener("click",async()=>{
+      for(const el of restoreList.querySelectorAll("button"))el.disabled=true;
+      restoreFeedback.textContent="再開依頼を送信しています…";
+      try {const response=await app.sendMessage({role:"user",content:[{type:"text",text:"Progress の案件 "+item.id+" を復元し、正本・実状態を照合してから作業を継続してください。"}]});
+        if(response.isError)throw Error("Host rejected message");restoreFeedback.textContent="再開依頼を送信しました。復元完了はチャットで確認してください。";
+      } catch {restoreFeedback.textContent="送信を確認できません。チャットで案件ID "+item.id+" を指定してください。";for(const el of restoreList.querySelectorAll("button"))el.disabled=false;}
+    });restoreList.append(button);
+  }
+}
 app.ontoolresult = (result) => {
   const data = result.structuredContent as {
     run?: ProgressRun | null;
     selectedRunId?: string | null;
+    candidates?: RestoreCandidate[];
   } | undefined;
+  if (Array.isArray(data?.candidates)) {showRestoreCandidates(data.candidates);return;}
 
   // Only progress.open explicitly chooses this conversation's run.
   if (data && Object.prototype.hasOwnProperty.call(data, "selectedRunId")) {
+    restorePanel.hidden=true;
     pinnedRunId = data.selectedRunId ?? undefined;
     lastAppliedRefreshSequence = ++refreshSequence;
     render(data.run?.id === pinnedRunId ? (data.run ?? null) : null);
@@ -804,6 +836,7 @@ app.ontoolresult = (result) => {
   }
 
   const run = extractRun(result);
+  if (!run && data?.run?.id === pinnedRunId && pinnedRunId) {void refresh();return;}
   if (run && run.id === pinnedRunId) {
     render(run);
     scheduleNextRefresh();

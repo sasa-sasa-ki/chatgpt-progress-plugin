@@ -1,16 +1,11 @@
 ---
 name: progress-conversation-isolation
-description: Always preserve a conversation-specific Progress runId when opening, resuming or refreshing the Progress Plugin, and never confuse parallel ChatGPT chats.
+description: Explicit run identity and lease across ChatGPT conversations; no accidental cross-chat takeover.
 ---
 
-# Progress のチャット分離（0.2.7）
-
-この skill は既存の `progress` skill を補足し、チャットごとの進捗が混ざらないようにする。
-
-- チャットごとに固有の `runId` を保持する。別チャットの `runId` を流用しない。
-- 新規チャットでは `progress.start` で `runId` を取得し、必ず `progress.open({ runId })` でそのチャットを表示する。
-- 再開時の `progress.current` と `progress.open` には、そのチャットで既に記録した明示的な `runId` を渡す。
-- `progress.current` 引数なしは全チャット横断の最新 run を返す旧仕様であり、現在のチャットの特定には決して利用しない。
-- `progress.open` 引数なしは、混線を避けるため未選択画面を開く。開かない場合やチャット側のIDが不明な場合は、他チャットの記録から推測せず、このチャット用の run を作成する。
-- 思考要約や判断理由は、公開可能な短い説明に限定する。非公開の内部推論は記録しない。
-- 更新イベントはそのチャットの runId に追加する。進捗更新で別チャットのタイムラインを上書きしない。
+# Progress の作業分離
+- 新規作業は新しい runId。継続は利用者の指示に従い restore.list/restore で明示選択した runId に限定。
+- restore は read-only、resume は正本・実状態の照合後に最新 revision で新 lease を取得する。古い owner は停止し、利用者の新しい指示なしに再取得しない。
+- progress.open は明示 ID、progress.current も明示 ID。引数なし current の global-latest は復元手段ではない。
+- 旧チャットの外部 Task を無条件に再送しない。既存 receipt / 実 Git 状態を照合する。
+- 旧 Progress のみ見える場合は既存 ID を明示的に扱い、v2 契約を実行したと主張しない。

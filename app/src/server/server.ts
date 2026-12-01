@@ -22,12 +22,13 @@ import {
   checkpointSaveSchema,
   checkpointsSchema,
 } from "../shared/contracts.js";
+import { pendingInstructions } from "./workflow.js";
 import type { ProgressRun } from "../shared/types.js";
 import { MemoryProgressStore, type ProgressStore } from "./store.js";
 
-const uiUri = "ui://progress/tray-v0.6.2.html";
+const uiUri = "ui://progress/tray-v2.0.0.html";
 // Continue serving the URI in the previously approved ChatGPT tool descriptor.
-const supportedUiUris = ["ui://progress/tray-v0.6.1.html", uiUri] as const;
+const supportedUiUris = ["ui://progress/tray-v0.6.1.html", "ui://progress/tray-v0.6.2.html", uiUri] as const;
 
 const readonly = {
   readOnlyHint: true,
@@ -45,6 +46,13 @@ function toolResult(
   };
 }
 
+// Views never reveal ownership tokens or operation receipts.
+function publicRun(run: ProgressRun | null) {
+  if (!run?.workflow) return run;
+  const {lease: _lease, receipts: _receipts, ...workflow} = run.workflow;
+  return {...run,workflow};
+}
+
 function summarize(run: ProgressRun | null): string {
   if (!run) return "No progress run is available.";
   return `${run.percent}% · ${run.phase} · ${run.status} · ${run.title}`;
@@ -57,7 +65,7 @@ export function createProgressServer(
   const server = new McpServer({
     name: "chatgpt-progress",
     title: "Progress",
-    version: "0.6.2",
+    version: "2.0.0",
   });
 
   const appMeta = {
@@ -80,8 +88,8 @@ export function createProgressServer(
       _meta: appMeta,
     },
     async ({ runId }) => {
-      const run = runId ? store.current(runId) : null;
-      return toolResult({ run, selectedRunId: runId ?? null }, summarize(run));
+      const run = runId ? await store.current(runId) : null;
+      return toolResult({ run: publicRun(run), selectedRunId: runId ?? null }, summarize(run));
     },
   );
 
@@ -93,8 +101,8 @@ export function createProgressServer(
       inputSchema: startInputSchema,
     },
     async (input) => {
-      const run = store.start(input);
-      return toolResult({ run }, summarize(run));
+      const run = await store.start(input);
+      return toolResult({ run: publicRun(run), instructions: run ? pendingInstructions(run) : [] }, summarize(run));
     },
   );
 
@@ -107,8 +115,8 @@ export function createProgressServer(
       inputSchema: eventInputSchema,
     },
     async ({ runId, ...input }) => {
-      const run = store.append(runId, input);
-      return toolResult({ run }, summarize(run));
+      const run = await store.append(runId, input);
+      return toolResult({ run: publicRun(run), instructions: run ? pendingInstructions(run) : [] }, summarize(run));
     },
   );
 
@@ -121,14 +129,14 @@ export function createProgressServer(
       inputSchema: sourceInputSchema,
     },
     async ({ runId, kind, label, uri, app, summary, detail }) => {
-      const run = store.append(runId, {
+      const run = await store.append(runId, {
         kind: "source",
         summary: summary ?? `${label} を参照しました。`,
         detail,
         app,
         source: { kind, label, uri },
       });
-      return toolResult({ run }, summarize(run));
+      return toolResult({ run: publicRun(run), instructions: run ? pendingInstructions(run) : [] }, summarize(run));
     },
   );
 
@@ -156,7 +164,7 @@ export function createProgressServer(
       summary,
       detail,
     }) => {
-      const run = store.append(runId, {
+      const run = await store.append(runId, {
         kind: "process",
         summary:
           summary ?? `${command} の状態を ${status} として記録しました。`,
@@ -175,7 +183,7 @@ export function createProgressServer(
           stderr,
         },
       });
-      return toolResult({ run }, summarize(run));
+      return toolResult({ run: publicRun(run), instructions: run ? pendingInstructions(run) : [] }, summarize(run));
     },
   );
 
@@ -188,8 +196,8 @@ export function createProgressServer(
       annotations: readonly,
     },
     async ({ runId }) => {
-      const run = store.current(runId);
-      return toolResult({ run }, summarize(run));
+      const run = await store.current(runId);
+      return toolResult({ run: publicRun(run), instructions: run ? pendingInstructions(run) : [] }, summarize(run));
     },
   );
 
@@ -201,14 +209,14 @@ export function createProgressServer(
       inputSchema: finishInputSchema,
     },
     async ({ runId, status, summary, detail, percent, next }) => {
-      const run = store.finish(runId, {
+      const run = await store.finish(runId, {
         status,
         summary,
         detail,
         percent,
         next,
       });
-      return toolResult({ run }, summarize(run));
+      return toolResult({ run: publicRun(run), instructions: run ? pendingInstructions(run) : [] }, summarize(run));
     },
   );
 
@@ -224,8 +232,8 @@ export function createProgressServer(
       _meta: widgetOnlyMeta,
     },
     async ({ limit }) => {
-      const runs = store.list(limit);
-      return toolResult({ runs }, `${runs.length} progress run(s)`);
+      const runs = await store.list(limit);
+      return toolResult({ runs: runs.map(publicRun) }, `${runs.length} progress run(s)`);
     },
   );
 
@@ -239,7 +247,7 @@ export function createProgressServer(
       _meta: widgetOnlyMeta,
     },
     async ({ runId, clientRequestId, text }) => {
-      const instruction = store.submitInstruction(runId, clientRequestId, text);
+      const instruction = await store.submitInstruction(runId, clientRequestId, text);
       return toolResult({ instruction }, "Instruction queued; not yet received by the assistant.");
     },
   );
@@ -253,7 +261,7 @@ export function createProgressServer(
       annotations: readonly,
     },
     async ({ runId }) => {
-      const instructions = store.instructions(runId);
+      const instructions = await store.instructions(runId);
       return toolResult({ instructions }, instructions.filter((item) => item.status === "queued").length + " queued instruction(s)");
     },
   );
@@ -266,7 +274,7 @@ export function createProgressServer(
       inputSchema: instructionAckSchema,
     },
     async ({ runId, instructionId, status, note }) => {
-      const instruction = store.acknowledgeInstruction(runId, instructionId, status, note);
+      const instruction = await store.acknowledgeInstruction(runId, instructionId, status, note);
       return toolResult({ instruction }, "Instruction " + status);
     },
   );
@@ -279,7 +287,7 @@ export function createProgressServer(
       inputSchema: checkpointSaveSchema,
     },
     async ({ runId, ...input }) => {
-      const checkpoint = store.saveCheckpoint(runId, input);
+      const checkpoint = await store.saveCheckpoint(runId, input);
       return toolResult({ checkpoint }, "Checkpoint saved");
     },
   );
@@ -293,11 +301,41 @@ export function createProgressServer(
       annotations: readonly,
     },
     async ({ runId }) => {
-      const checkpoints = store.checkpoints(runId);
+      const checkpoints = await store.checkpoints(runId);
       return toolResult({ checkpoints }, checkpoints.length + " checkpoint(s)");
     },
   );
 
+  // v2 tools: stable run ID, explicit ownership and compact recovery data.
+  const uuid = z.string().uuid();
+  const stage = z.object({id:z.string().min(1).max(80),title:z.string().min(1).max(200),weight:z.number().int().min(1).max(100)});
+  const compact = (run: ProgressRun, includeLease = false) => ({
+    id:run.id,title:run.title,status:run.status,percent:run.percent,phase:run.phase,next:run.next,updatedAt:run.updatedAt,
+    workflow:run.workflow ? { ...run.workflow, receipts:undefined, lease:includeLease ? run.workflow.lease : undefined } : undefined,
+    instructions:pendingInstructions(run),
+    checkpoint:run.checkpoints?.at(-1),
+    legacyProcesses:run.workflow ? undefined : [...new Map(run.events.filter(e=>e.process).map(e=>[e.process!.requestId,e.process!])).values()].map(({requestId,taskId,status})=>({requestId,taskId,status})),
+  });
+  server.registerTool("progress.plan.start", {
+    title:"Start planned work",description:"Create a v2 run with caller-generated stable UUID and weighted ordered stages. Retry same runId with identical plan. Use Progress step for every boundary. Only save publishable summaries; no credentials or raw transcripts.",
+    inputSchema:z.object({runId:uuid,title:z.string().min(1).max(500),goal:z.string().min(1).max(2000),plan:z.array(stage).min(1).max(30),sessionRef:z.string().min(1).max(512).optional()})
+  },async input=>{const run=await store.startPlanned(input);return toolResult({run:compact(run,true)},summarize(run))});
+  server.registerTool("progress.step", {
+    title:"Advance or reconcile work",description:"Atomic v2 transition with expected revision, lease and stable requestId. begin before action, complete only with observed evidence, ack actual instructions, pause with exact nextAction, resume only after external state reconciliation. Always inspect returned instructions before continuing. Stale revision requires sync; never replay an uncertain external write.",
+    inputSchema:z.object({runId:uuid,requestId:uuid,revision:z.number().int().nonnegative(),lease:uuid.optional(),action:z.enum(["begin","complete","pause","resume","ack","record","replan"]),
+      stageId:z.string().min(1).max(80).optional(),plan:z.array(stage).max(30).optional(),summary:z.string().min(1).max(500),evidence:z.string().min(1).max(2000).optional(),nextAction:z.string().min(1).max(500).optional(),context:z.string().max(2000).optional(),sessionRef:z.string().min(1).max(512).optional(),
+      instructionId:uuid.optional(),instructionStatus:z.enum(["received","applied","rejected"]).optional(),
+      process:z.object({requestId:z.string().min(1).max(256),taskId:z.string().min(1).max(256).optional(),state:z.enum(["running","completed","failed","unknown"])}).optional()})
+  },async ({runId,...input})=>{const run=await store.step(runId,input);return toolResult({run:compact(run,true)},summarize(run))});
+  server.registerTool("progress.sync",{title:"Sync owned work",description:"Read current revision and pending instructions for the current owner. A stale lease cannot sync.",inputSchema:z.object({runId:uuid,lease:uuid}),annotations:readonly},async ({runId,lease})=>{const run=await store.current(runId);if(!run?.workflow||run.workflow.lease!==lease)throw new Error("Stale lease; explicit restore required");return toolResult({run:compact(run,true)},summarize(run))});
+  registerAppTool(server,"progress.restore.list",{
+    title:"Find resumable work",description:"Explicit cross-chat recovery: list resumable runs, not automatically the latest. Match named project or ask to select if ambiguous.",
+    inputSchema:z.object({query:z.string().max(200).optional(),limit:z.number().int().min(1).max(50).default(20)}),annotations:readonly,_meta:appMeta,
+  },async ({query,limit})=>{const runs=(await store.listResumable(query,limit)).map(r=>({id:r.id,title:r.title,percent:r.percent,phase:r.phase,next:r.next,updatedAt:r.updatedAt,sessionRef:r.workflow?.sessionRef,workflowState:r.workflow?.state??"legacy"}));return toolResult({candidates:runs},runs.length+" resumable run(s)")});
+  server.registerTool("progress.restore",{
+    title:"Restore selected work",description:"Read one selected run for cross-chat recovery. Re-read current charter, linked session, actual repository and process receipts. Then use step resume with reconciliation evidence to acquire a new lease; do not assume old tasks failed or automatically replay. Legacy runs are read-only recovery context.",
+    inputSchema:z.object({runId:uuid}),annotations:readonly
+  },async ({runId})=>{const run=await store.current(runId);if(!run)throw new Error("Unknown progress run");return toolResult({run:compact(run)},summarize(run))});
   for (const resourceUri of supportedUiUris) {
     registerAppResource(
       server,

@@ -10,7 +10,7 @@
     <main class="shell">
       <header class="header">
         <div>
-          <p class="eyebrow">Progress Plugin · v0.6.2</p>
+          <p class="eyebrow">Progress Plugin · v2.0.0</p>
           <h1 id="title">現在の作業</h1>
         </div>
         <div class="header-state"><button type="button" id="view-mode-toggle" class="view-mode-toggle" aria-expanded="false">詳細を開く</button>
@@ -18,12 +18,14 @@
           <span id="status" class="status">idle</span>
         </div>
       </header>
+      <section id="restore-candidates" hidden aria-label="復元候補"><h2>作業を再開</h2><p id="restore-feedback" role="status">案件を選択してください。</p><div id="restore-list"></div></section>
       <section class="summary">
         <div class="progress-row">
           <strong id="percent">0%</strong>
           <span id="phase">待機中</span>
         </div>
         <div class="bar"><div id="bar-fill" class="bar-fill"></div></div>
+        <ol id="workflow-plan" class="workflow-plan" hidden></ol>
         <p id="next" class="next">Progress run が開始されるとここに表示されます。</p>
         <div class="session-controls">
           <button id="session-start" type="button">正本sessionを開始</button>

@@ -1,3 +1,4 @@
+import type { Workflow } from "./workflow.js";
 export type ProgressStatus =
   | "running"
   | "completed"
@@ -75,6 +76,7 @@ export type ProgressRun = {
   events: ProgressEvent[];
   instructions?: ProgressInstruction[];
   checkpoints?: ProgressCheckpoint[];
+  workflow?: Workflow;
 };
 export type ProgressInstructionStatus = "queued" | "received" | "applied" | "rejected";
 

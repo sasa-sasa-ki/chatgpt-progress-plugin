@@ -1,6 +1,6 @@
 {
   "name": "chatgpt-progress-plugin",
-  "version": "0.6.2",
+  "version": "2.0.0",
   "description": "Private Progress Plugin for observing publishable ChatGPT work activity across tools.",
   "author": {
     "name": "佐々木"
@@ -14,16 +14,16 @@
   "apps": "./.app.json",
   "interface": {
     "displayName": "Progress Plugin",
-    "shortDescription": "ChatGPTの作業進捗と参照先を表示",
-    "longDescription": "会話開始時からProgress Appを自動表示し、現在工程、進捗率、使用アプリ、参照先、操作、思考要約、判断要約、次工程を継続表示するPrivate Pluginです。進捗バー・追加指示・古い順のタイムラインを中心に表示し、コンパクト表示では最新の作業要約だけを示します。重要な判断の詳細は折りたためます。内部の非公開推論は記録しません。",
+    "shortDescription": "作業の進捗・追加指示・チャット間復元",
+    "longDescription": "工程の自動進捗、追加指示の受領・反映確認、チェックポイント、正本session連携、新しいチャットでの作業復元を行うPrivate Pluginです。",
     "developerName": "佐々木",
     "category": "Developer Tools",
     "capabilities": [
       "Interactive"
     ],
     "defaultPrompt": [
-      "すべての会話でProgress Pluginを開始し、現在のrunを自動表示してください。コンパクト表示から詳細を開けるようにします。",
-      "重要な判断は大きく表示し、詳細理由は折りたたみで確認できるようにしてください。"
+      "進行中の案件を選択して作業を再開してください。",
+      "指定した案件を復元し、正本と実状態を照合して継続してください。"
     ]
   }
 }
