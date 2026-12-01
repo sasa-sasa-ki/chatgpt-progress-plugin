@@ -1,3 +1,5 @@
+import { createWorkflow, deriveProgress, transition } from "./workflow.js";
+import type { PlanItem, WorkflowCommand } from "../shared/workflow.js";
 import type {
   ProgressEvent,
   ProgressInstruction,
@@ -31,10 +33,14 @@ export type AppendEventInput = {
   process?: ProgressProcess;
 };
 
+export type PlannedRunInput = { runId: string; title: string; goal: string; plan: PlanItem[]; sessionRef?: string };
+export type Awaitable<T> = T | Promise<T>;
 export interface ProgressStore {
-  start(input: StartRunInput): ProgressRun;
-  append(runId: string, input: AppendEventInput): ProgressRun;
-  current(runId?: string): ProgressRun | null;
+  startPlanned(input: PlannedRunInput): Awaitable<ProgressRun>;
+  step(runId: string, input: WorkflowCommand): Awaitable<ProgressRun>;
+  start(input: StartRunInput): Awaitable<ProgressRun>;
+  append(runId: string, input: AppendEventInput): Awaitable<ProgressRun>;
+  current(runId?: string): Awaitable<ProgressRun | null>;
   finish(
     runId: string,
     input: {
@@ -44,13 +50,14 @@ export interface ProgressStore {
       percent?: number;
       next?: string;
     },
-  ): ProgressRun;
-  list(limit?: number): ProgressRun[];
-  submitInstruction(runId: string, clientRequestId: string, text: string): ProgressInstruction;
-  instructions(runId: string): ProgressInstruction[];
-  acknowledgeInstruction(runId: string, instructionId: string, status: Exclude<ProgressInstructionStatus, "queued">, note?: string): ProgressInstruction;
-  saveCheckpoint(runId: string, input: Omit<ProgressCheckpoint, "id" | "runId" | "createdAt">): ProgressCheckpoint;
-  checkpoints(runId: string): ProgressCheckpoint[];
+  ): Awaitable<ProgressRun>;
+  list(limit?: number): Awaitable<ProgressRun[]>;
+  listResumable(query?: string, limit?: number): Awaitable<ProgressRun[]>;
+  submitInstruction(runId: string, clientRequestId: string, text: string): Awaitable<ProgressInstruction>;
+  instructions(runId: string): Awaitable<ProgressInstruction[]>;
+  acknowledgeInstruction(runId: string, instructionId: string, status: Exclude<ProgressInstructionStatus, "queued">, note?: string): Awaitable<ProgressInstruction>;
+  saveCheckpoint(runId: string, input: Omit<ProgressCheckpoint, "id" | "runId" | "createdAt">): Awaitable<ProgressCheckpoint>;
+  checkpoints(runId: string): Awaitable<ProgressCheckpoint[]>;
 }
 
 const copy = (run: ProgressRun): ProgressRun => structuredClone(run);
@@ -85,6 +92,29 @@ export class MemoryProgressStore implements ProgressStore {
       .map(copy);
   }
 
+  startPlanned(input: PlannedRunInput): ProgressRun {
+    const existing = this.#runs.get(input.runId);
+    if (existing) {
+      const wf = existing.workflow;
+      if (!wf || wf.generation !== 0 || existing.title !== input.title || wf.goal !== input.goal ||
+          JSON.stringify(wf.stages.map(({id,title,weight})=>({id,title,weight}))) !== JSON.stringify(input.plan) ||
+          (input.sessionRef !== undefined && wf.sessionRef !== input.sessionRef)) throw new Error("Conflicting runId");
+      return copy(existing);
+    }
+    const now = new Date().toISOString();
+    const run: ProgressRun = { id: input.runId, title: input.title, status: "running", percent: 0, phase: "開始",
+      startedAt: now, updatedAt: now, events: [], workflow: createWorkflow(input.goal, input.plan, input.sessionRef) };
+    deriveProgress(run);
+    this.#runs.set(run.id, run); this.#dirty = true;
+    return copy(run);
+  }
+
+  step(runId: string, input: WorkflowCommand): ProgressRun {
+    const result = transition(this.#getMutable(runId), input);
+    if (!result.duplicate) { this.#runs.set(runId, result.run); this.#dirty = true; }
+    return copy(result.run);
+  }
+
   start(input: StartRunInput): ProgressRun {
     const now = new Date().toISOString();
     const run: ProgressRun = {
@@ -93,7 +123,7 @@ export class MemoryProgressStore implements ProgressStore {
       status: "running",
       percent: input.percent ?? 0,
       phase: input.phase ?? "開始",
-      next: input.next,
+      next: input.next ?? "最初の操作を設定",
       startedAt: now,
       updatedAt: now,
       events: [],
@@ -115,7 +145,8 @@ export class MemoryProgressStore implements ProgressStore {
 
   append(runId: string, input: AppendEventInput): ProgressRun {
     const run = this.#getMutable(runId);
-    if (run.status !== "running" && input.status === undefined) {
+    if (run.workflow) throw new Error("Planned run: use progress.step");
+    if (run.status !== "running") {
       throw new Error(`Run is already terminal: ${runId}`);
     }
 
@@ -144,6 +175,7 @@ export class MemoryProgressStore implements ProgressStore {
     if (input.phase !== undefined) run.phase = input.phase;
     if (input.percent !== undefined) run.percent = input.percent;
     if (input.next !== undefined) run.next = input.next;
+    else if (input.phase !== undefined) run.next = "次の操作を設定";
     if (input.status !== undefined) run.status = input.status;
     run.updatedAt = timestamp;
     this.#dirty = true;
@@ -174,6 +206,7 @@ export class MemoryProgressStore implements ProgressStore {
   ): ProgressRun {
     const existing = this.#getMutable(runId);
     if (existing.status !== "running") return copy(existing);
+    if (existing.workflow) throw new Error("Planned run: use progress.step");
 
     const run = this.append(runId, {
       kind: "status",
@@ -211,11 +244,13 @@ export class MemoryProgressStore implements ProgressStore {
     };
     run.instructions ??= [];
     if (run.instructions.length >= 100) {
+      if (run.workflow) throw new Error("Instruction capacity reached; preserve delivery history and continue in a linked run");
       const removable = run.instructions.findIndex((entry) => entry.status === "applied" || entry.status === "rejected");
       if (removable === -1) throw new Error("Instruction inbox is full");
       run.instructions.splice(removable, 1);
     }
     run.instructions.push(item);
+    if (run.workflow) { run.workflow.revision++; deriveProgress(run); }
     run.updatedAt = now;
     this.#dirty = true;
     return structuredClone(item);
@@ -227,6 +262,7 @@ export class MemoryProgressStore implements ProgressStore {
 
   acknowledgeInstruction(runId: string, instructionId: string, status: Exclude<ProgressInstructionStatus, "queued">, note?: string): ProgressInstruction {
     const run = this.#getMutable(runId);
+    if (run.workflow) throw new Error("Planned run: use progress.step ack");
     const item = (run.instructions ?? []).find((entry) => entry.id === instructionId);
     if (!item) throw new Error("Unknown instruction for this run");
     if (item.status === status) return structuredClone(item);
@@ -245,6 +281,7 @@ export class MemoryProgressStore implements ProgressStore {
 
   saveCheckpoint(runId: string, input: Omit<ProgressCheckpoint, "id" | "runId" | "createdAt">): ProgressCheckpoint {
     const run = this.#getMutable(runId);
+    if (run.workflow) throw new Error("Planned run: use progress.step");
     if (run.status !== "running") throw new Error("Cannot checkpoint a completed run");
     const checkpoint: ProgressCheckpoint = {
       id: crypto.randomUUID(), runId, createdAt: new Date().toISOString(),
@@ -266,6 +303,11 @@ export class MemoryProgressStore implements ProgressStore {
     return structuredClone(this.#getMutable(runId).checkpoints ?? []);
   }
 
+  listResumable(query="",limit=20): ProgressRun[] {
+    const q=query.toLowerCase();
+    return [...this.#runs.values()].filter(r=>r.status==="running" && (!q||[r.title,r.workflow?.goal,r.workflow?.sessionRef].some(v=>v?.toLowerCase().includes(q)))).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,Math.max(1,Math.min(50,limit))).map(copy);
+  }
+
   list(limit = 20): ProgressRun[] {
     return [...this.#runs.values()]
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -282,6 +324,7 @@ export class MemoryProgressStore implements ProgressStore {
   #prune(): void {
     if (this.#runs.size <= this.maxRuns) return;
     const remove = [...this.#runs.values()]
+      .filter(run => run.status !== "running" && !run.workflow)
       .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
       .slice(0, this.#runs.size - this.maxRuns);
     for (const run of remove) this.#runs.delete(run.id);

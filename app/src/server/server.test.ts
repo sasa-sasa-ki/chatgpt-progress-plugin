@@ -100,7 +100,7 @@ test("UI can queue instructions without taking over the conversation and MCP can
   assert.equal(contentOf(refreshed)?.run?.checkpoints?.length, 1);
 });
 
-test("Only progress.open mounts the widget; UI-only helpers remain callable without widget resource", async (t) => {
+test("Progress open and explicit recovery list mount the widget; UI-only helpers do not", async (t) => {
   const store = new MemoryProgressStore();
   const server = createProgressServer(store);
   const client = new Client({ name: "progress-widget-tools-test", version: "1.0.0" });
@@ -111,7 +111,7 @@ test("Only progress.open mounts the widget; UI-only helpers remain callable with
 
   const tools = (await client.listTools()).tools;
   const open = tools.find((tool) => tool.name === "progress.open");
-  assert.equal((open?._meta as { ui?: { resourceUri?: string } })?.ui?.resourceUri, "ui://progress/tray-v0.6.2.html");
+  assert.equal((open?._meta as { ui?: { resourceUri?: string } })?.ui?.resourceUri, "ui://progress/tray-v2.0.0.html");
 
   for (const name of ["progress.list", "progress.instruction.submit"]) {
     const helper = tools.find((tool) => tool.name === name);
@@ -177,12 +177,45 @@ test("Thread Tray metadata uses fullscreen and a versioned resource on a dedicat
   t.after(async () => { await client.close(); await server.close(); });
   const open = (await client.listTools()).tools.find(tool => tool.name === "progress.open");
   assert.ok(open);
-  assert.equal((open._meta as { ui?: { resourceUri?: string } }).ui?.resourceUri, "ui://progress/tray-v0.6.2.html");
+  assert.equal((open._meta as { ui?: { resourceUri?: string } }).ui?.resourceUri, "ui://progress/tray-v2.0.0.html");
   assert.deepEqual((open._meta as { "openai/ui"?: { entrypoints?: unknown[] } })["openai/ui"]?.entrypoints, [{ type: "thread" }]);
-  const res = await client.readResource({ uri: "ui://progress/tray-v0.6.2.html" });
+  const res = await client.readResource({ uri: "ui://progress/tray-v2.0.0.html" });
+  const cached = await client.readResource({uri:"ui://progress/tray-v0.6.2.html"});
+  assert.equal(cached.contents[0]?.mimeType,res.contents[0]?.mimeType);
+  // Previously approved descriptors may still request the 0.6.1 URI.
+  const legacy = await client.readResource({ uri: "ui://progress/tray-v0.6.1.html" });
+  assert.equal(legacy.contents[0]?.uri, "ui://progress/tray-v0.6.1.html");
+  assert.equal(legacy.contents[0]?.mimeType, res.contents[0]?.mimeType);
+  assert.equal(
+    "text" in legacy.contents[0] && legacy.contents[0].text,
+    "text" in res.contents[0] && res.contents[0].text,
+  );
+
   const content = res.contents[0];
   assert.ok(content && "text" in content && typeof content.text === "string");
   const view = (content._meta as { "openai/ui"?: { preferredDisplayMode?: string; availableDisplayModes?: string[] } })?.["openai/ui"];
   assert.equal(view?.preferredDisplayMode, "fullscreen");
   assert.deepEqual(view?.availableDisplayModes, ["fullscreen"]);
+});
+
+test("v2 MCP recovery list, hidden lease, sync, instruction gate and takeover", async t=>{
+  const server=createProgressServer(new MemoryProgressStore());
+  const client=new Client({name:"v2-mcp",version:"1.0.0"});
+  const [ct,st]=InMemoryTransport.createLinkedPair();
+  await server.connect(st);await client.connect(ct);
+  t.after(async()=>{await client.close();await server.close()});
+  const runId=crypto.randomUUID();
+  const started=await client.callTool({name:"progress.plan.start",arguments:{runId,title:"Virtual Engine",goal:"Optimize",plan:[{id:"a",title:"Inspect",weight:100}]}});
+  const owner=contentOf(started)?.run?.workflow;
+  assert.ok(owner?.lease);
+  const candidates=await client.callTool({name:"progress.restore.list",arguments:{query:"Virtual"}});
+  assert.equal((candidates.structuredContent as {candidates:{id:string}[]}).candidates[0].id,runId);
+  const viewed=await client.callTool({name:"progress.open",arguments:{runId}});
+  assert.equal(contentOf(viewed)?.run?.workflow?.lease,undefined);
+  const restore=await client.callTool({name:"progress.restore",arguments:{runId}});
+  assert.equal(contentOf(restore)?.run?.workflow?.lease,undefined);
+  const takeover=await client.callTool({name:"progress.step",arguments:{runId,revision:owner.revision,requestId:crypto.randomUUID(),action:"resume",summary:"resume",evidence:"actual state checked",nextAction:"inspect"}});
+  assert.notEqual(contentOf(takeover)?.run?.workflow?.lease,owner.lease);
+  const stale=await client.callTool({name:"progress.sync",arguments:{runId,lease:owner.lease}});
+  assert.equal(stale.isError,true);
 });

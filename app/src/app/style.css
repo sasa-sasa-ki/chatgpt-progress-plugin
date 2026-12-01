@@ -546,3 +546,10 @@ body { overflow-x: hidden; }
 .is-compact .compact-activity { display: block; }
 .is-compact .summary { gap: 6px; }
 .is-compact .summary .next { font-size: 12px; }
+
+.workflow-plan { list-style:none; padding:0; margin:8px 0; font-size:12px; }
+.workflow-plan li { padding:3px 0; opacity:.65; }
+.workflow-plan li[data-state=running] { opacity:1; font-weight:600; }
+#restore-candidates { padding:10px 0; }
+#restore-list { display:grid; gap:6px; }
+.restore-choice { text-align:left; width:100%; padding:10px; }

@@ -15,17 +15,33 @@
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["ProgressDurableObject"]
+      "new_sqlite_classes": [
+        "ProgressDurableObject"
+      ]
     }
   ],
   "rules": [
     {
       "type": "Text",
-      "globs": ["**/*.html"],
+      "globs": [
+        "**/*.html"
+      ],
       "fallthrough": true
     }
   ],
   "observability": {
     "enabled": true
+  },
+  "account_id": "2c20a343674b752add2b39e02796535d",
+  "d1_databases": [
+    {
+      "binding": "PROGRESS_DB",
+      "database_name": "chatgpt-progress-v2",
+      "database_id": "41659c44-7aef-4ed1-acee-30d90ca16f16",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "PROGRESS_BACKEND": "d1"
   }
 }
